@@ -11,6 +11,12 @@
 <body>
   <header class="titlebar" id="titlebar">
     <div class="tb-title"><img src="icon.png" alt=""><span>מחברת ידע</span><span class="tb-note" id="tb-note"></span></div>
+    <div class="tb-search">
+      <div class="search-box">
+        <input id="search-input" type="search" placeholder="חיפוש בכל ההערות…" autocomplete="off" spellcheck="false" title="חיפוש בכל מקום (Ctrl+F)">
+        <button id="search-clear" title="ניקוי החיפוש" hidden>×</button>
+      </div>
+    </div>
     <div class="tb-buttons">
       <button class="tb-btn" id="tb-min" title="מזעור" aria-label="מזעור">
         <svg width="10" height="10" viewBox="0 0 10 10"><path d="M0 5.5h10" stroke="currentColor" stroke-width="1"/></svg>
@@ -40,18 +46,9 @@
       </div>
       <ul class="list" id="list-category"></ul>
 
-      <div class="search">
-        <label for="search-input">חיפוש בכל מקום</label>
-        <div class="search-box">
-          <input id="search-input" type="search" placeholder="הקלד מילה לחיפוש…" autocomplete="off" spellcheck="false">
-          <button id="search-clear" title="ניקוי החיפוש" hidden>×</button>
-        </div>
-      </div>
-
       <div class="sidebar-foot">
         <button id="btn-update" class="foot-btn">חפש עדכונים</button>
         <button id="btn-data" class="foot-btn" title="פתיחת התיקייה שבה נשמרות ההערות והגיבויים">תיקיית הנתונים</button>
-        <div class="version" id="version"></div>
       </div>
     </aside>
 

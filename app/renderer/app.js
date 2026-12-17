@@ -1551,7 +1551,7 @@
     initEditor();
     bindUi();
     S.info = await api.appInfo();
-    $('#version').textContent = `גרסה ${S.info.version}`;
+    $('#btn-update').title = `הגרסה המותקנת: ${S.info.version}`;
     await reloadData();
     try {
       const saved = JSON.parse(localStorage.getItem('machberet.sel') || 'null');
