@@ -116,6 +116,12 @@ jobs:
           if ($LASTEXITCODE -eq 0) { "exists=true" >> $env:GITHUB_OUTPUT; "v$v already released" } else { "exists=false" >> $env:GITHUB_OUTPUT; "v$v will be released" }
           exit 0
 
+      # עותק בשם קבוע, כדי שהקישור releases/latest/download/MachberetYeda-Setup.exe יביא תמיד את הגרסה האחרונה
+      - name: קובץ התקנה בשם קבוע
+        if: github.ref == 'refs/heads/main' && steps.ver.outputs.exists == 'false'
+        shell: pwsh
+        run: Copy-Item "dist\MachberetYeda-Setup-${{ steps.ver.outputs.version }}.exe" "dist\MachberetYeda-Setup.exe"
+
       # כל דחיפה לענף הראשי עם מספר גרסה חדש ב-package.json מפרסמת גרסה חדשה
       - name: פרסום גרסה
         id: publish
@@ -128,6 +134,7 @@ jobs:
           body_path: RELEASE_NOTES.md
           files: |
             dist/MachberetYeda-Setup-*.exe
+            dist/MachberetYeda-Setup.exe
             dist/MachberetYeda-code-*.asar
             dist/code-update.json
           make_latest: true

@@ -12,7 +12,9 @@
 
 ## התקנה
 
-מורידים את הקובץ `MachberetYeda-Setup-<גרסה>.exe` מדף הגרסאות (Releases) ומפעילים אותו.
+מורידים את קובץ ההתקנה של הגרסה האחרונה מהקישור הקבוע
+https://github.com/96380086a-create/machberet-yeda/releases/latest/download/MachberetYeda-Setup.exe
+ומפעילים אותו.
 בהפעלה הראשונה ווינדוס עשוי להציג אזהרה כחולה, כי לתוכנה אין חתימה דיגיטלית בתשלום:
 לוחצים "מידע נוסף" (More info) ואז "הפעל בכל זאת" (Run anyway).
 

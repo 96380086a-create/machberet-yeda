@@ -1,0 +1,24 @@
+name: קישור הורדה קבוע לגרסה האחרונה
+
+# מוסיף לגרסה האחרונה עותק של קובץ ההתקנה בשם קבוע (MachberetYeda-Setup.exe)
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  stable:
+    runs-on: ubuntu-latest
+    steps:
+      - name: העתקת קובץ ההתקנה בשם קבוע
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          TAG=$(gh release view -R "$REPO" --json tagName -q .tagName)
+          echo "latest: $TAG"
+          gh release download "$TAG" -R "$REPO" -p "MachberetYeda-Setup-*.exe" -D work
+          mv work/MachberetYeda-Setup-*.exe work/MachberetYeda-Setup.exe
+          gh release upload "$TAG" -R "$REPO" work/MachberetYeda-Setup.exe --clobber
+          gh release view "$TAG" -R "$REPO" --json assets -q '.assets[].name'
