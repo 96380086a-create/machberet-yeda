@@ -1,8 +1,9 @@
 'use strict';
 // תמיכה בנטפרי: נטפרי בודקת תעבורה מוצפנת בעזרת תעודת אבטחה משלה.
 // בדרך כלל התעודה מותקנת בווינדוס, והתוכנה סומכת עליה מעצמה (כמו הדפדפן).
-// כגיבוי, כל תעודה שנמצאת בתיקייה certs (למשל netfree-ca.crt) נחשבת מהימנה
-// לבדיקת העדכונים בלבד - ורק אחרי בדיקת חתימה מלאה, לא לפי שם.
+// כגיבוי, התוכנה טוענת את תעודות נטפרי מהתיקייה שתוכנת ההתקנה של נטפרי יוצרת
+// (C:\ProgramData\NetFree\CA), וגם כל תעודה שנמצאת בתיקייה certs של התוכנה.
+// הן משמשות לבדיקת העדכונים בלבד, ורק אחרי בדיקת חתימה מלאה – לא לפי שם.
 
 const fs = require('fs');
 const path = require('path');
@@ -61,8 +62,16 @@ function chainTrusted(chainPems, hostname, cas) {
   return false;
 }
 
-function applyNetFreeTrust(ses, certsDir) {
-  const cas = loadTrustedCAs(certsDir);
+function netFreeDirs(bundledDir) {
+  const dirs = [bundledDir];
+  if (process.platform === 'win32') {
+    dirs.push(path.join(process.env.ProgramData || 'C:\\ProgramData', 'NetFree', 'CA'));
+  }
+  return dirs;
+}
+
+function applyNetFreeTrust(ses, bundledDir) {
+  const cas = netFreeDirs(bundledDir).flatMap((d) => loadTrustedCAs(d));
   if (!cas.length) return 0;
   ses.setCertificateVerifyProc((request, callback) => {
     if (request.errorCode === 0) return callback(-3); // התעודה תקינה ממילא
@@ -82,4 +91,4 @@ function applyNetFreeTrust(ses, certsDir) {
   return cas.length;
 }
 
-module.exports = { applyNetFreeTrust, loadTrustedCAs, chainTrusted };
+module.exports = { applyNetFreeTrust, loadTrustedCAs, chainTrusted, netFreeDirs };
