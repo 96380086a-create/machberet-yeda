@@ -106,19 +106,22 @@ async function send({ kind, name, text, images }) {
   const info = codeInfo();
   const firstLine = body.split('\n').find((l) => l.trim()) || body;
   const title = `[${kindLabel}] ${firstLine.trim().slice(0, 70)}${firstLine.trim().length > 70 ? '…' : ''}`;
-  // גיטהאב מציג טקסט משמאל לימין כברירת מחדל – עוטפים הכול בכיוון ימין-לשמאל
-  const meta = [
-    `**סוג:** ${kindLabel}`,
-    `**מאת:** ${String(name || '').trim() || 'לא צוין'}`,
-    `**גרסה:** ${info.version} (מקור הקוד: ${info.source === 'update' ? 'עדכון קטן' : 'התקנה'})`,
-    `**נשלח:** ${when.toLocaleString('he-IL')}`,
-  ].join('<br>\n');
-  const lines = ['<div dir="rtl">', '', meta, '', '---', '', body, ''];
+  // גיטהאב מציג את הדף משמאל לימין ומתעלם מהגדרת כיוון. שורות עברית "נקיות" (בלי הדגשה)
+  // מוצגות בכל זאת בסדר הנכון, ולכן הפרטים נכתבים בלי כוכביות.
+  const lines = [
+    `סוג: ${kindLabel}`,
+    `מאת: ${String(name || '').trim() || 'לא צוין'}`,
+    `גרסה: ${info.version} – ${info.source === 'update' ? 'עדכון קטן' : 'התקנה'}`,
+    `נשלח: ${when.toLocaleString('he-IL')}`,
+    '',
+    '---',
+    '',
+    body,
+  ];
   if (links.length) {
-    lines.push('### צילומי מסך', '');
+    lines.push('', '### צילומי מסך', '');
     links.forEach((u, i) => lines.push(`![צילום מסך ${i + 1}](${u})`, ''));
   }
-  lines.push('</div>');
   const issue = await api('POST', '/issues', { title, body: lines.join('\n') });
   return { ok: true, number: issue.number };
 }
