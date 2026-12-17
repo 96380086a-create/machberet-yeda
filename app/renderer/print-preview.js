@@ -20,6 +20,7 @@
 
   const frame = $('#pdf');
   frame.addEventListener('load', () => { $('#loading').hidden = true; });
+  setTimeout(() => { $('#loading').hidden = true; }, 2500);
   frame.src = `${init.pdfUrl}#toolbar=0&navpanes=0&view=FitH`;
 
   const sel = $('#printer');
