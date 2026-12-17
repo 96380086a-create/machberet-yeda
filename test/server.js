@@ -4,11 +4,11 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const { Store } = require('../src/store');
+const { Store } = require('../app/src/store');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'my-test-'));
 const store = new Store(dir);
-const root = path.join(__dirname, '..', 'renderer');
+const root = path.join(__dirname, '..', 'app', 'renderer');
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png' };
 
 const server = http.createServer((req, res) => {

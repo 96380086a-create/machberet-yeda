@@ -19,6 +19,7 @@ app.setPath(
 
 const { Store } = require('./src/store');
 const updater = require('./src/updater');
+const { codeInfo, confirmStartup } = require('./src/code-info');
 
 let win = null;
 let store = null;
@@ -53,7 +54,7 @@ function createWindow() {
     show: false,
     title: 'מחברת ידע',
     backgroundColor: '#f4f1ea',
-    icon: path.join(__dirname, 'build', 'icon.png'),
+    icon: path.join(__dirname, 'renderer', 'icon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -142,12 +143,19 @@ function registerIpc() {
   h('db:listVersions', (id) => store.listVersions(id));
 
   h('app:info', () => ({
-    version: app.getVersion(),
+    version: codeInfo().version,
+    shellVersion: codeInfo().shellVersion,
+    codeSource: codeInfo().source,
     dataDir: store.dir,
     recoveredFrom: store.recoveredFrom,
     smoke: Boolean(SMOKE_OUT),
   }));
   h('app:openDataFolder', () => shell.openPath(store.dir));
+  h('app:confirmStartup', () => confirmStartup());
+  h('edit:command', (cmd) => {
+    if (['cut', 'copy', 'paste', 'selectAll'].includes(cmd)) win.webContents[cmd]();
+    return true;
+  });
   h('app:openReleasesPage', () => shell.openExternal(updater.releasesPage()));
 
   h('update:check', () => updater.check());
@@ -159,7 +167,7 @@ function registerIpc() {
   h('update:install', () => {
     updater.install();
     allowClose = true;
-    setTimeout(() => app.quit(), 400);
+    setTimeout(() => app.quit(), 300);
     return true;
   });
 }
@@ -167,7 +175,7 @@ function registerIpc() {
 // ---------- בדיקה אוטומטית: פותחים, מריצים תרחיש שימוש, שומרים תוצאה ותמונת מסך ----------
 function runSmokeTest() {
   const errors = [];
-  const result = { ok: false, version: app.getVersion(), platform: process.platform };
+  const result = { ok: false, version: codeInfo().version, shellVersion: codeInfo().shellVersion, codeSource: codeInfo().source, rejected: codeInfo().rejected || null, platform: process.platform };
   const write = (code) => {
     result.errors = errors;
     try {
@@ -202,6 +210,16 @@ function runSmokeTest() {
         updater.check(),
         new Promise((r) => setTimeout(() => r({ status: 'timeout' }), 20000)),
       ]);
+      if (result.updateCheck) delete result.updateCheck.notes;
+      // הדמיית עדכון קטן: הורדה, בדיקת תקינות ושמירה (בלי הפעלה מחדש)
+      if (process.argv.includes('--smoke-update')) {
+        try {
+          result.updateDownload = await updater.download(() => {});
+        } catch (err) {
+          result.updateDownload = { ok: false, error: String(err && err.message ? err.message : err) };
+        }
+      }
+      result.confirm = await win.webContents.executeJavaScript('window.api.confirmStartup()');
       await new Promise((r) => setTimeout(r, 500));
       const img = await win.webContents.capturePage();
       fs.writeFileSync(SMOKE_OUT.replace(/\.json$/i, '') + '.png', img.toPNG());

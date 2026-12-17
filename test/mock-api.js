@@ -16,8 +16,10 @@
     appInfo: async () => ({ version: '1.0.0', dataDir: '/tmp', recoveredFrom: null, smoke: true }),
     openDataFolder: async () => true,
     openReleasesPage: async () => { window.__openedReleases = true; },
+    confirmStartup: async () => ({ source: 'bundled' }),
+    editCommand: async (c) => { window.__lastEdit = c; return true; },
     checkUpdate: async () => {
-      if (window.__updateMode === 'available') return { status: 'available', current: '1.0.0', latest: '1.1.0', notes: '## מה חדש\n- **העברת הערה** לנושא אחר\n- תיקוני באגים', asset: { name: 'x.exe', size: 1000 } };
+      if (window.__updateMode === 'available') return { status: 'available', kind: 'small', current: '1.0.2', latest: '1.0.3', notes: '## מה חדש\n- **העברת הערה** לנושא אחר\n- תיקוני באגים', asset: { name: 'x.asar', size: 412345 } };
       if (window.__updateMode === 'error') return { status: 'error', current: '1.0.0', message: 'net::ERR_CERT_AUTHORITY_INVALID' };
       return { status: 'latest', current: '1.0.0' };
     },

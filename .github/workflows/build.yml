@@ -34,6 +34,9 @@ jobs:
       - name: בניית קובץ ההתקנה
         run: npx electron-builder --win nsis --x64 --publish never
 
+      - name: אריזת העדכון הקטן (קוד התוכנה בלבד)
+        run: npm run pack:code
+
       - name: בדיקה שהתוכנה נפתחת ועובדת בווינדוס
         shell: pwsh
         run: |
@@ -60,6 +63,9 @@ jobs:
           $r = Get-Content $out -Raw -Encoding utf8 | ConvertFrom-Json
           if (-not $r.ok) { Write-Error 'installed app smoke test failed'; exit 1 }
           exit 0
+
+      - name: בדיקת מנגנון העדכון הקטן (הורדה, הפעלה, וחזרה אוטומטית מעדכון פגום)
+        run: node scripts/ci-sim-update.js dist\win-unpacked\MachberetYeda.exe
 
       - name: תמונת המסך מהבדיקה ביומן (לבדיקה מרחוק)
         if: always()
@@ -108,5 +114,8 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: מחברת ידע ${{ steps.ver.outputs.version }}
           body_path: RELEASE_NOTES.md
-          files: dist/MachberetYeda-Setup-*.exe
+          files: |
+            dist/MachberetYeda-Setup-*.exe
+            dist/MachberetYeda-code-*.asar
+            dist/code-update.json
           make_latest: true

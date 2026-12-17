@@ -403,20 +403,56 @@
   }
 
   // ---------- עורך ----------
+  const HIGHLIGHTS = { '#fff2a8': 'מרקר צהוב', '#c9efd3': 'מרקר ירוק', '#ffd3e2': 'מרקר ורוד' };
+  const EDITOR_FORMATS = [
+    'header', 'bold', 'italic', 'underline', 'strike', 'color', 'background', 'list', 'blockquote', 'link',
+    'align', 'divider', 'table', 'table-row', 'table-body', 'table-container',
+  ];
+
+  function registerFormats() {
+    const Parchment = Quill.import('parchment');
+    const Align = new Parchment.ClassAttributor('align', 'ql-align', {
+      scope: Parchment.Scope.BLOCK,
+      whitelist: ['left', 'center', 'right', 'justify'],
+    });
+    Quill.register({ 'attributors/class/align': Align, 'formats/align': Align }, true);
+
+    const BlockEmbed = Quill.import('blots/block/embed');
+    class Divider extends BlockEmbed {}
+    Divider.blotName = 'divider';
+    Divider.tagName = 'hr';
+    Quill.register(Divider, true);
+
+    const icons = Quill.import('ui/icons');
+    const orig = icons.align;
+    icons.align = { '': orig.right, center: orig.center, left: orig[''], justify: orig.justify };
+    icons.divider = '<svg viewBox="0 0 18 18"><line class="ql-stroke" x1="2" x2="16" y1="9" y2="9"></line><line class="ql-stroke ql-thin" x1="5" x2="13" y1="4" y2="4"></line><line class="ql-stroke ql-thin" x1="5" x2="13" y1="14" y2="14"></line></svg>';
+    icons.table = '<svg viewBox="0 0 18 18"><rect class="ql-stroke" x="2.5" y="3.5" width="13" height="11" rx="1"></rect><line class="ql-stroke" x1="2.5" x2="15.5" y1="7.3" y2="7.3"></line><line class="ql-stroke ql-thin" x1="2.5" x2="15.5" y1="11" y2="11"></line><line class="ql-stroke ql-thin" x1="6.8" x2="6.8" y1="3.5" y2="14.5"></line><line class="ql-stroke ql-thin" x1="11.2" x2="11.2" y1="3.5" y2="14.5"></line></svg>';
+  }
+
   function initEditor() {
+    registerFormats();
     quill = new Quill('#editor', {
       theme: 'snow',
       placeholder: 'כתוב כאן את מה שלמדת…',
-      formats: ['header', 'bold', 'italic', 'underline', 'strike', 'color', 'background', 'list', 'blockquote', 'link'],
+      formats: EDITOR_FORMATS,
       modules: {
-        toolbar: [
-          [{ header: [1, 2, 3, false] }],
-          ['bold', 'italic', 'underline', 'strike'],
-          [{ color: [] }, { background: [] }],
-          [{ list: 'ordered' }, { list: 'bullet' }],
-          ['blockquote', 'link'],
-          ['clean'],
-        ],
+        table: true,
+        toolbar: {
+          container: [
+            [{ header: [1, 2, 3, false] }],
+            ['bold', 'italic', 'underline', 'strike'],
+            [{ color: [] }, { background: [false, ...Object.keys(HIGHLIGHTS)] }],
+            [{ align: '' }, { align: 'center' }, { align: 'left' }, { align: 'justify' }],
+            [{ list: 'ordered' }, { list: 'bullet' }, { list: 'check' }],
+            ['table', 'divider', 'blockquote', 'link'],
+            ['clean'],
+          ],
+          handlers: {
+            table: () => showTablePicker(),
+            divider: () => insertDivider(),
+          },
+        },
         history: { delay: 800, maxStack: 300, userOnly: true },
       },
     });
@@ -443,14 +479,31 @@
       '.ql-clean': 'ניקוי עיצוב',
       '.ql-list[value="ordered"]': 'רשימה ממוספרת',
       '.ql-list[value="bullet"]': 'רשימת תבליטים',
+      '.ql-list[value="check"]': 'רשימת סימון',
+      '.ql-align[value=""]': 'יישור לימין',
+      '.ql-align[value="center"]': 'יישור למרכז',
+      '.ql-align[value="left"]': 'יישור לשמאל',
+      '.ql-align[value="justify"]': 'יישור לשני הצדדים',
+      '.ql-table': 'הוספת טבלה',
+      '.ql-divider': 'קו מפריד',
       '.ql-header': 'גודל כותרת',
       '.ql-color': 'צבע טקסט',
-      '.ql-background': 'צבע הדגשה (מרקר)',
+      '.ql-background': 'מרקר',
     };
     const toolbar = quill.getModule('toolbar').container;
     for (const [sel, tip] of Object.entries(tips)) {
       toolbar.querySelectorAll(sel).forEach((n) => n.setAttribute('title', tip));
     }
+    toolbar.querySelectorAll('.ql-background .ql-picker-item').forEach((n) => {
+      n.setAttribute('title', HIGHLIGHTS[n.dataset.value] || 'בלי מרקר');
+    });
+
+    quill.root.addEventListener('contextmenu', (e) => {
+      const td = e.target.closest && e.target.closest('td');
+      if (!td || !quill.root.contains(td)) return;
+      e.preventDefault();
+      showTableMenu(td, e);
+    });
 
     quill.on('text-change', (_d, _o, source) => {
       if (source !== 'user' || S.loading) return;
@@ -459,6 +512,107 @@
     });
     $('#note-title').addEventListener('input', () => scheduleSave());
     $('#note-source').addEventListener('input', () => scheduleSave());
+  }
+
+  // ---------- טבלה וקו מפריד ----------
+  // מכין שורה ריקה במקום הסמן, כדי שטבלה או קו לא "יבלעו" טקסט קיים
+  function emptyLineAtCursor() {
+    const range = quill.getSelection(true);
+    const [line] = quill.getLine(range.index);
+    if (!line || line.length() <= 1) return range.index;
+    if (line.statics.blotName === 'table') return null;
+    const lineEnd = quill.getIndex(line) + line.length() - 1;
+    quill.insertText(lineEnd + 1, '\n', 'user');
+    return lineEnd + 1;
+  }
+
+  function insertTable(rows, cols) {
+    const index = emptyLineAtCursor();
+    if (index === null) return toast('אי אפשר להוסיף טבלה בתוך טבלה');
+    quill.setSelection(index, 0, 'silent');
+    quill.getModule('table').insertTable(rows, cols);
+    quill.setSelection(index, 0, 'user');
+    scheduleSave();
+    return undefined;
+  }
+
+  function insertDivider() {
+    const index = emptyLineAtCursor();
+    if (index === null) return;
+    quill.insertEmbed(index, 'divider', true, 'user');
+    quill.setSelection(index + 1, 0, 'user');
+  }
+
+  let tablePicker = null;
+  function closeTablePicker() {
+    if (tablePicker) tablePicker.remove();
+    tablePicker = null;
+  }
+
+  function showTablePicker() {
+    if (tablePicker) return closeTablePicker();
+    const MAX_R = 8;
+    const MAX_C = 6;
+    const btn = quill.getModule('toolbar').container.querySelector('.ql-table');
+    const wrap = btn.closest('.editor-wrap');
+    const label = h('div', { class: 'tp-label' }, 'בחר את גודל הטבלה');
+    const sub = h('div', { class: 'tp-sub' }, 'השורה הראשונה תהיה שורת כותרת');
+    const grid = h('div', { class: 'tp-grid', style: `grid-template-columns: repeat(${MAX_C}, 22px)` });
+    const cells = [];
+    const mark = (r, c) => {
+      for (const cell of cells) cell.el.classList.toggle('on', cell.r <= r && cell.c <= c);
+      label.textContent = r && c ? `${c} עמודות × ${r} שורות` : 'בחר את גודל הטבלה';
+    };
+    for (let r = 1; r <= MAX_R; r += 1) {
+      for (let c = 1; c <= MAX_C; c += 1) {
+        const el = h('div', { class: `tp-cell${r === 1 ? ' head' : ''}` });
+        el.addEventListener('mouseenter', () => mark(r, c));
+        el.addEventListener('mousedown', (e) => {
+          e.preventDefault();
+          closeTablePicker();
+          insertTable(r, c);
+        });
+        cells.push({ r, c, el });
+        grid.append(el);
+      }
+    }
+    tablePicker = h('div', { class: 'table-picker' }, label, grid, sub);
+    const b = btn.getBoundingClientRect();
+    const w = wrap.getBoundingClientRect();
+    tablePicker.style.top = `${b.bottom - w.top + 6}px`;
+    wrap.append(tablePicker);
+    const pw = tablePicker.getBoundingClientRect().width;
+    const right = Math.min(Math.max(8, w.right - b.right - pw / 2 + b.width / 2), w.width - pw - 8);
+    tablePicker.style.right = `${Math.max(8, right)}px`;
+    mark(4, 3);
+    return undefined;
+  }
+
+  function showTableMenu(td, e) {
+    const blot = Quill.find(td);
+    if (!blot) return;
+    const sel = quill.getSelection();
+    const start = quill.getIndex(blot);
+    if (!sel || sel.index < start || sel.index > start + blot.length()) quill.setSelection(start, 0, 'silent');
+    const table = quill.getModule('table');
+    const act = (fn) => () => {
+      fn();
+      scheduleSave();
+    };
+    showMenu(e, [
+      { label: 'הוספת שורה למעלה', action: act(() => table.insertRowAbove()) },
+      { label: 'הוספת שורה למטה', action: act(() => table.insertRowBelow()) },
+      { label: 'הוספת עמודה מימין', action: act(() => table.insertColumnLeft()) },
+      { label: 'הוספת עמודה משמאל', action: act(() => table.insertColumnRight()) },
+      { sep: true },
+      { label: 'מחיקת השורה', danger: true, action: act(() => table.deleteRow()) },
+      { label: 'מחיקת העמודה', danger: true, action: act(() => table.deleteColumn()) },
+      { label: 'מחיקת הטבלה', danger: true, action: act(() => table.deleteTable()) },
+      { sep: true },
+      { label: 'גזור', action: () => api.editCommand('cut') },
+      { label: 'העתק', action: () => api.editCommand('copy') },
+      { label: 'הדבק', action: () => api.editCommand('paste') },
+    ]);
   }
 
   function setStatus(kind, err) {
@@ -990,7 +1144,7 @@
     if (!versions.length) return;
     const restoreEl = m.buttons[0];
 
-    viewer = new Quill(previewHost, { theme: 'snow', readOnly: true, modules: { toolbar: false } });
+    viewer = new Quill(previewHost, { theme: 'snow', readOnly: true, formats: EDITOR_FORMATS, modules: { toolbar: false, table: true } });
 
     function choose(v, li) {
       chosen = v;
@@ -1037,6 +1191,12 @@
     if (/HTTP (403|429)/.test(m)) return 'השרת של גיטהאב סירב זמנית לבקשה. נסה שוב בעוד כשעה.';
     if (/BLOCKED|HTTP (418|451)/i.test(m)) return 'נראה שהגישה לעדכון נחסמה על ידי הסינון.';
     return `פרטי השגיאה: ${m}`;
+  }
+
+  function sizeText(bytes) {
+    const n = Number(bytes) || 0;
+    if (n < 1048576) return `${Math.max(1, Math.round(n / 1024))} קילובייט`;
+    return `${(n / 1048576).toFixed(1)} מגה`;
   }
 
   function releaseNotesText(md) {
@@ -1095,6 +1255,9 @@
       'div',
       { class: 'modal-body' },
       h('p', {}, `גרסה חדשה זמינה: ${info.latest}  (הגרסה שלך: ${info.current})`),
+      info.asset ? h('p', { class: 'update-kind' }, info.kind === 'small'
+        ? `עדכון קטן (${sizeText(info.asset.size)}) – יותקן תוך שניות, והתוכנה תיפתח מחדש.`
+        : `עדכון מלא (${sizeText(info.asset.size)}) – כולל גם את "המנוע" של התוכנה, ולכן הוא גדול.`) : null,
       notes ? h('div', { class: 'release-notes' }, notes) : null,
       progress,
       ptext,
@@ -1134,14 +1297,19 @@
       const off = api.onUpdateProgress(({ got, total }) => {
         const pct = total ? Math.round((got / total) * 100) : 0;
         bar.style.width = `${pct}%`;
-        ptext.textContent = total ? `מוריד… ${pct}% (${(got / 1048576).toFixed(1)} מתוך ${(total / 1048576).toFixed(1)} מגה)` : `מוריד… ${(got / 1048576).toFixed(1)} מגה`;
+        ptext.textContent = total ? `מוריד… ${pct}% (${sizeText(got)} מתוך ${sizeText(total)})` : `מוריד… ${sizeText(got)}`;
       });
       try {
         await api.downloadUpdate();
         stage = 'downloaded';
         bar.style.width = '100%';
-        ptext.textContent = 'ההורדה הושלמה. בלחיצה על "התקן עכשיו" התוכנה תיסגר, העדכון יותקן והיא תיפתח מחדש. ההערות שלך נשמרות.';
-        mainBtn.textContent = 'התקן עכשיו';
+        if (info.kind === 'small') {
+          ptext.textContent = 'העדכון ירד ונבדק. בלחיצה על "הפעל מחדש" התוכנה תיסגר ותיפתח מחדש בגרסה החדשה. ההערות שלך נשמרות.';
+          mainBtn.textContent = 'הפעל מחדש';
+        } else {
+          ptext.textContent = 'ההורדה הושלמה. בלחיצה על "התקן עכשיו" התוכנה תיסגר, העדכון יותקן והיא תיפתח מחדש. ההערות שלך נשמרות.';
+          mainBtn.textContent = 'התקן עכשיו';
+        }
         mainBtn.disabled = false;
       } catch (err) {
         stage = 'browser';
@@ -1192,6 +1360,10 @@
 
     document.addEventListener('mousedown', (e) => {
       if (!$('#menu').contains(e.target)) hideMenu();
+      if (tablePicker && !tablePicker.contains(e.target) && !e.target.closest('.ql-table')) closeTablePicker();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeTablePicker();
     });
     window.addEventListener('blur', hideMenu);
     window.addEventListener('resize', hideMenu);
@@ -1250,8 +1422,17 @@
         { insert: 'נקודה שנייה' },
         { insert: '\n', attributes: { list: 'bullet' } },
       ], 'user');
+      quill.setSelection(quill.getLength() - 1, 0, 'user');
+      insertTable(4, 3);
+      check(quill.root.querySelectorAll('table tr').length === 4 && quill.root.querySelectorAll('table tr:first-child td').length === 3, 'table 3x4 inserted');
+      quill.setSelection(quill.getLength() - 1, 0, 'user');
+      insertDivider();
+      check(quill.root.querySelectorAll('hr').length === 1, 'divider inserted');
+      quill.formatLine(0, 1, 'align', 'center', 'user');
+      check(quill.root.querySelector('h2.ql-align-center') !== null, 'heading centered');
       await flushNote();
       const saved = await api.getNote(S.current.id);
+      check(saved.delta.ops.some((op) => op.insert && op.insert.divider) && saved.delta.ops.some((op) => op.attributes && op.attributes.table), 'table and divider saved');
       check(saved.text.includes('B12') && saved.title === 'בדיקה אוטומטית', 'note saved with title and text');
       const versions = await api.listVersions(S.current.id);
       check(versions.length >= 1, 'a version was stored');
@@ -1291,6 +1472,7 @@
     if (S.info.recoveredFrom) {
       ui.alert({ title: 'הנתונים שוחזרו מגיבוי', message: 'קובץ הנתונים נמצא פגום, ולכן ההערות שוחזרו מהגיבוי היומי האחרון. הקובץ הפגום נשמר בתיקיית הנתונים.' });
     }
+    api.confirmStartup().catch(() => {});
     if (!S.info.smoke) setTimeout(() => checkUpdates({ quiet: true }).catch(() => {}), 6000);
   }
 

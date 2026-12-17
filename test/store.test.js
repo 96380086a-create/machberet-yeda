@@ -4,9 +4,9 @@ const assert = require('node:assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { Store } = require('../src/store');
-const { compareVersions } = require('../src/version');
-const { chainTrusted, loadTrustedCAs } = require('../src/netfree');
+const { Store } = require('../app/src/store');
+const { compareVersions } = require('../app/src/version');
+const { chainTrusted, loadTrustedCAs } = require('../app/src/netfree');
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'my-'));
 
@@ -88,4 +88,11 @@ test('NetFree-style certificate check verifies signatures, not names', () => {
   assert.strictEqual(chainTrusted([leaf, caPem], 'api.github.com', cas), true);
   assert.strictEqual(chainTrusted([leaf], 'evil.example.com', cas), false, 'wrong host');
   assert.strictEqual(chainTrusted([leafOther, caPem], 'api.github.com', cas), false, 'signed by another CA');
+});
+
+test('app.json version matches package.json (release consistency)', () => {
+  const pkg = require('../package.json');
+  const appJson = require('../app/app.json');
+  assert.strictEqual(appJson.version, pkg.version);
+  assert.ok(compareVersions(appJson.minShell, appJson.version) <= 0);
 });

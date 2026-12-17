@@ -22,6 +22,8 @@ contextBridge.exposeInMainWorld('api', {
   appInfo: call('app:info'),
   openDataFolder: call('app:openDataFolder'),
   openReleasesPage: call('app:openReleasesPage'),
+  confirmStartup: call('app:confirmStartup'),
+  editCommand: call('edit:command'),
 
   checkUpdate: call('update:check'),
   downloadUpdate: call('update:download'),

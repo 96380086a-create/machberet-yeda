@@ -1,22 +1,23 @@
 {
   "name": "machberet-yeda",
   "productName": "מחברת ידע",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "מחברת ידע – תוכנה לרישום הערות על כל מה שקוראים ושומעים, מסודרות לפי נושאים",
-  "main": "main.js",
+  "main": "loader.js",
   "author": {
     "name": "Machberet Yeda"
   },
   "license": "UNLICENSED",
   "private": true,
-  "updateRepo": "96380086a-create/machberet-yeda",
   "scripts": {
     "start": "electron .",
     "test": "node --test test/store.test.js",
-    "vendor:quill": "node -e \"for (const f of ['quill.js','quill.snow.css']) require('fs').copyFileSync('node_modules/quill/dist/'+f, 'renderer/vendor/'+f)\"",
-    "dist": "electron-builder --win nsis --x64 --publish never"
+    "vendor:quill": "node -e \"for (const f of ['quill.js','quill.snow.css']) require('fs').copyFileSync('node_modules/quill/dist/'+f, 'app/renderer/vendor/'+f)\"",
+    "dist": "electron-builder --win nsis --x64 --publish never",
+    "pack:code": "node scripts/pack-code.js"
   },
   "devDependencies": {
+    "@electron/asar": "^4.3.4",
     "electron": "^45.8.1",
     "electron-builder": "^26.18.0",
     "quill": "^2.0.3"
@@ -31,13 +32,9 @@
       "buildResources": "build"
     },
     "files": [
-      "main.js",
-      "preload.js",
+      "loader.js",
       "package.json",
-      "src/**/*",
-      "renderer/**/*",
-      "certs/**/*",
-      "build/icon.png"
+      "app/**/*"
     ],
     "asar": true,
     "win": {
