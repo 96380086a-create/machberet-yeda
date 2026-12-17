@@ -22,6 +22,7 @@ const updater = require('./src/updater');
 const { codeInfo, confirmStartup } = require('./src/code-info');
 const printer = require('./src/print');
 const { registerPreviewIpc, openPrintPreview } = require('./src/preview');
+const feedback = require('./src/feedback');
 
 let win = null;
 let store = null;
@@ -197,6 +198,9 @@ function registerIpc() {
     lastPdfDir = path.dirname(res.filePath);
     return { ok: true, name: path.basename(res.filePath), folder: lastPdfDir };
   });
+  h('feedback:status', () => ({ configured: feedback.isConfigured() }));
+  h('feedback:send', (payload) => feedback.send(payload));
+  h('feedback:capture', async () => (await win.webContents.capturePage()).toDataURL());
   h('note:openExport', () => (lastExport ? shell.openPath(lastExport) : ''));
   h('note:showExport', () => {
     if (lastExport) shell.showItemInFolder(lastExport);
@@ -283,13 +287,31 @@ function runSmokeTest() {
         fs.writeFileSync(SMOKE_OUT.replace(/\.json$/i, '') + '-preview.png', pimg.toPNG());
         result.preview = await pv.webContents.executeJavaScript('({ printers: document.querySelectorAll("#printer option").length, title: document.querySelector("#doc-title").textContent })');
         pv.close();
+        // שליחת פניות למפתח: בדיקה שהמפתח עובד (בלי לכתוב), ובבדיקה מיוחדת גם שליחה אמיתית
+        result.feedback = await feedback.check();
+        if (process.argv.includes('--smoke-feedback-send')) {
+          try {
+            const shot = (await win.webContents.capturePage()).toDataURL();
+            const sent = await feedback.send({
+              kind: 'comment',
+              name: 'בדיקה אוטומטית',
+              text: 'פנייה לבדיקה אוטומטית של מנגנון השליחה.\nאפשר להתעלם ממנה – היא נסגרת מיד.',
+              images: [shot],
+            });
+            await feedback.closeIssue(sent.number);
+            result.feedbackSend = { ok: true, number: sent.number };
+          } catch (err) {
+            result.feedbackSend = { ok: false, error: String(err && err.message ? err.message : err) };
+          }
+        }
       } catch (err) {
         result.pdf = { ok: false, error: String(err && err.message ? err.message : err) };
       }
       await new Promise((r) => setTimeout(r, 500));
       const img = await win.webContents.capturePage();
       fs.writeFileSync(SMOKE_OUT.replace(/\.json$/i, '') + '.png', img.toPNG());
-      result.ok = Boolean(result.selfTest && result.selfTest.ok && result.pdf && result.pdf.ok) && errors.length === 0;
+      const fbOk = !result.feedbackSend || result.feedbackSend.ok;
+      result.ok = Boolean(result.selfTest && result.selfTest.ok && result.pdf && result.pdf.ok && fbOk) && errors.length === 0;
       clearTimeout(timeout);
       write(result.ok ? 0 : 1);
     } catch (err) {

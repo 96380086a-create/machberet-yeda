@@ -596,3 +596,21 @@ body.maximized .tb-btn .ic-restore { display: block; }
 .tp-cell.head.on { background: #9fd0bf; }
 
 .update-kind { color: #2f6b5c; font-weight: 600; }
+
+/* פנייה למפתח */
+.foot-btn.foot-wide { width: 100%; }
+.fb-kinds { display: flex; gap: 8px; margin: 4px 0 12px; }
+.fb-kind { flex: 1; border: 1.5px solid #d5cfc1; background: #fff; border-radius: 9px; padding: 8px 6px; font-weight: 600; color: #34454b; }
+.fb-kind.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.fb-body textarea { min-height: 150px; }
+.fb-shots { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
+.fb-shot { position: relative; width: 112px; height: 72px; border: 1px solid #d5cfc1; border-radius: 8px; overflow: hidden; background: #f4f1ea; }
+.fb-shot img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.fb-shot button { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; border: none; background: rgba(0, 0, 0, 0.62); color: #fff; font-size: 14px; line-height: 1; }
+.fb-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.fb-actions .secondary-btn { padding: 6px 12px; font-size: 13.5px; }
+.fb-hint { font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+.fb-status { min-height: 20px; font-size: 13.5px; margin-top: 10px; }
+.fb-status.ok { color: #2f7d4f; font-weight: 600; }
+.fb-status.err { color: var(--danger); font-weight: 600; }
+.modal.mid { width: min(640px, 94vw); }

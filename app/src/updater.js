@@ -173,4 +173,4 @@ function releasesPage() {
   return lastInfo?.page || `https://github.com/${APP.repo}/releases/latest`;
 }
 
-module.exports = { check, download, install, releasesPage };
+module.exports = { check, download, install, releasesPage, getSession };

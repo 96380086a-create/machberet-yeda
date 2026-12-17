@@ -1384,6 +1384,172 @@
     }
   }
 
+  // ---------- פנייה למפתח ----------
+  // מקטין תמונה גדולה (רוחב עד 1920, JPEG) כדי שהשליחה תהיה מהירה
+  function normalizeImage(dataUrl) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        const big = dataUrl.length > 1.6 * 1024 * 1024 || img.width > 1920;
+        if (!big) return resolve(dataUrl);
+        const scale = Math.min(1, 1920 / img.width);
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.width * scale);
+        c.height = Math.round(img.height * scale);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        resolve(c.toDataURL('image/jpeg', 0.85));
+      };
+      img.onerror = () => resolve(null);
+      img.src = dataUrl;
+    });
+  }
+
+  function readFileAsDataUrl(file) {
+    return new Promise((resolve) => {
+      const r = new FileReader();
+      r.onload = () => resolve(r.result);
+      r.onerror = () => resolve(null);
+      r.readAsDataURL(file);
+    });
+  }
+
+  function feedbackErrorText(err) {
+    const m = errText(err);
+    if (/not configured/.test(m)) return 'שליחת פניות עדיין לא הוגדרה בגרסה הזו של התוכנה.';
+    if (/HTTP 401|HTTP 403/.test(m)) return 'מפתח השליחה פג תוקף או בוטל. כדאי לבדוק אם יש עדכון לתוכנה, או לבקש מהמפתח לחדש את המפתח.';
+    if (/HTTP 404/.test(m)) return 'לא נמצא המקום שאליו נשלחות הפניות. כדאי לבדוק אם יש עדכון לתוכנה.';
+    if (/HTTP 422|HTTP 413/.test(m)) return 'אחת התמונות גדולה מדי. נסה להסיר אותה ולשלוח שוב.';
+    return explainUpdateError(m).replace('לעדכון', 'לשליחה');
+  }
+
+  async function openFeedback() {
+    const MAX = 6;
+    let kind = 'request';
+    const shots = [];
+    let draft = {};
+    try { draft = JSON.parse(localStorage.getItem('machberet.feedbackDraft') || '{}'); } catch { draft = {}; }
+
+    const kinds = h('div', { class: 'fb-kinds' });
+    const kindBtns = [['request', 'בקשה'], ['comment', 'הערה'], ['bug', 'תקלה']].map(([k, label]) => {
+      const b = h('button', { class: 'fb-kind', type: 'button', onclick: () => setKind(k) }, label);
+      b.dataset.kind = k;
+      kinds.append(b);
+      return b;
+    });
+    function setKind(k) {
+      kind = k;
+      kindBtns.forEach((b) => b.classList.toggle('on', b.dataset.kind === k));
+    }
+    setKind(draft.kind || 'request');
+
+    const nameInput = h('input', { maxlength: '80', placeholder: 'לא חובה' });
+    try { nameInput.value = localStorage.getItem('machberet.feedbackName') || ''; } catch { /* לא חשוב */ }
+    const textArea = h('textarea', { rows: '7', placeholder: 'כתוב כאן בחופשיות: מה תרצה שיתווסף או ישתנה, או מה לא עבד…' });
+    textArea.value = draft.text || '';
+
+    const shotsBox = h('div', { class: 'fb-shots' });
+    const status = h('div', { class: 'fb-status' });
+    const setStatus = (t, cls = '') => { status.textContent = t; status.className = `fb-status ${cls}`; };
+
+    function renderShots() {
+      shotsBox.replaceChildren(...shots.map((src, i) => h('div', { class: 'fb-shot' },
+        h('img', { src, alt: '' }),
+        h('button', { type: 'button', title: 'הסרת התמונה', onclick: () => { shots.splice(i, 1); renderShots(); } }, '×'))));
+    }
+    async function addShot(dataUrl) {
+      if (!dataUrl) return;
+      if (shots.length >= MAX) return setStatus(`אפשר לצרף עד ${MAX} תמונות.`, 'err');
+      const n = await normalizeImage(dataUrl);
+      if (!n) return setStatus('לא הצלחתי לקרוא את התמונה.', 'err');
+      shots.push(n);
+      renderShots();
+      setStatus('');
+      return undefined;
+    }
+
+    const fileInput = h('input', { type: 'file', accept: 'image/*', multiple: true, style: 'display:none' });
+    fileInput.addEventListener('change', async () => {
+      for (const f of [...fileInput.files]) await addShot(await readFileAsDataUrl(f));
+      fileInput.value = '';
+    });
+
+    let m = null;
+    const captureBtn = h('button', { class: 'secondary-btn', type: 'button', onclick: async () => {
+      const overlay = m.modal.parentElement;
+      overlay.style.visibility = 'hidden';
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      try {
+        await addShot(await api.captureWindow());
+      } finally {
+        overlay.style.visibility = '';
+      }
+    } }, '📷 צלם את חלון התוכנה');
+    const fileBtn = h('button', { class: 'secondary-btn', type: 'button', onclick: () => fileInput.click() }, '🖼 הוסף תמונה מהמחשב');
+
+    const body = h('div', { class: 'modal-body fb-body' },
+      h('p', { style: 'margin-top:0' }, 'כאן אפשר לשלוח למפתח בקשה, הערה או דיווח על תקלה. הפנייה מגיעה אליו ישירות.'),
+      kinds,
+      h('label', { class: 'field' }, h('span', {}, 'השם שלך'), nameInput),
+      h('label', { class: 'field', style: 'margin-top:10px' }, h('span', {}, 'מה תרצה לכתוב?'), textArea),
+      h('div', { class: 'field', style: 'margin-top:12px' }, h('span', {}, 'צילומי מסך (לא חובה)'), shotsBox,
+        h('div', { class: 'fb-actions' }, captureBtn, fileBtn), fileInput,
+        h('div', { class: 'fb-hint' }, 'אפשר גם להדביק צילום מסך כאן עם Ctrl+V.')),
+      status);
+
+    body.addEventListener('paste', async (e) => {
+      const items = [...(e.clipboardData ? e.clipboardData.items : [])].filter((it) => it.type.startsWith('image/'));
+      if (!items.length) return;
+      e.preventDefault();
+      for (const it of items) await addShot(await readFileAsDataUrl(it.getAsFile()));
+    });
+
+    const saveDraft = () => {
+      try { localStorage.setItem('machberet.feedbackDraft', JSON.stringify({ kind, text: textArea.value })); } catch { /* לא חשוב */ }
+    };
+    textArea.addEventListener('input', saveDraft);
+    kinds.addEventListener('click', saveDraft);
+
+    let sending = false;
+    async function send(close) {
+      if (sending) return;
+      const text = textArea.value.trim();
+      if (!text) {
+        setStatus('כתוב משהו לפני השליחה.', 'err');
+        textArea.focus();
+        return;
+      }
+      sending = true;
+      m.buttons[0].disabled = true;
+      setStatus('שולח…');
+      try {
+        try { localStorage.setItem('machberet.feedbackName', nameInput.value.trim()); } catch { /* לא חשוב */ }
+        await api.sendFeedback({ kind, name: nameInput.value.trim(), text, images: shots });
+        try { localStorage.removeItem('machberet.feedbackDraft'); } catch { /* לא חשוב */ }
+        close();
+        toast('הפנייה נשלחה. תודה!');
+      } catch (err) {
+        setStatus(feedbackErrorText(err), 'err');
+        m.buttons[0].disabled = false;
+      } finally {
+        sending = false;
+      }
+    }
+
+    m = ui.open({
+      title: 'פנייה למפתח',
+      body,
+      buttons: [
+        { text: 'שלח', cls: 'primary-btn', onClick: (close) => send(close) },
+        { text: 'ביטול' },
+      ],
+    });
+    m.modal.classList.add('mid');
+    const st = await api.feedbackStatus().catch(() => ({ configured: false }));
+    if (!st.configured) setStatus('שליחת פניות עדיין לא הוגדרה בגרסה הזו של התוכנה.', 'err');
+    setTimeout(() => textArea.focus(), 0);
+  }
+  window.openFeedback = openFeedback;
+
   // ---------- פס הכותרת וכפתורי החלון ----------
   function bindTitleBar() {
     const wc = api.windowControls;
@@ -1423,6 +1589,7 @@
     $('#btn-pdf').addEventListener('click', () => exportPdf());
     $('#btn-update').addEventListener('click', () => checkUpdates());
     $('#btn-data').addEventListener('click', () => api.openDataFolder());
+    $('#btn-feedback').addEventListener('click', () => openFeedback());
     $('#btn-back-results').addEventListener('click', async () => {
       await flushNote();
       S.view = 'results';
@@ -1538,6 +1705,13 @@
       await openFromSearch(S.search.results.notes[0]);
       check(!$('#note-view').hidden, 'note opened from search');
       check(hebrewDate(new Date('2026-12-17T12:00:00')) === 'ז׳ בטבת תשפ״ז', 'hebrew date');
+      await openFeedback();
+      const fbModal = document.querySelector('.modal.mid');
+      check(Boolean(fbModal), 'feedback dialog opens');
+      [...fbModal.querySelectorAll('.secondary-btn')].find((b) => b.textContent.includes('צלם')).click();
+      await new Promise((r) => setTimeout(r, 1500));
+      check(fbModal.querySelectorAll('.fb-shot img').length === 1, 'window screenshot attached');
+      [...fbModal.querySelectorAll('.modal-buttons button')].find((b) => b.textContent === 'ביטול').click();
     } catch (err) {
       ok = false;
       log.push(`ERROR ${err && err.stack ? err.stack : err}`);

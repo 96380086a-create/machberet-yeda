@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      feedback_test:
+        description: 'שליחת פנייה אמיתית לבדיקה (ונסגרת מיד)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -34,6 +39,11 @@ jobs:
       - name: בדיקות
         run: npm test
 
+      - name: מפתח הפניות למפתח (מהסוד FEEDBACK_TOKEN)
+        env:
+          FEEDBACK_TOKEN: ${{ secrets.FEEDBACK_TOKEN }}
+        run: node scripts/write-feedback-config.js
+
       - name: בניית קובץ ההתקנה
         run: npx electron-builder --win nsis --x64 --publish never
 
@@ -44,7 +54,9 @@ jobs:
         shell: pwsh
         run: |
           $out = Join-Path $env:RUNNER_TEMP 'smoke.json'
-          $p = Start-Process -FilePath 'dist\win-unpacked\MachberetYeda.exe' -ArgumentList "--smoke-test=$out" -PassThru
+          $smokeArgs = @("--smoke-test=$out")
+          if ('${{ inputs.feedback_test }}' -eq 'true') { $smokeArgs += '--smoke-feedback-send' }
+          $p = Start-Process -FilePath 'dist\win-unpacked\MachberetYeda.exe' -ArgumentList $smokeArgs -PassThru
           if (-not $p.WaitForExit(120000)) { $p.Kill(); Write-Error 'timeout'; exit 1 }
           if (Test-Path $out) { Get-Content $out -Encoding utf8 } else { Write-Error 'no smoke result'; exit 1 }
           $r = Get-Content $out -Raw -Encoding utf8 | ConvertFrom-Json

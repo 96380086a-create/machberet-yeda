@@ -28,6 +28,9 @@ contextBridge.exposeInMainWorld('api', {
   exportPdf: call('note:exportPdf'),
   openExport: call('note:openExport'),
   showExport: call('note:showExport'),
+  feedbackStatus: call('feedback:status'),
+  sendFeedback: call('feedback:send'),
+  captureWindow: call('feedback:capture'),
 
   checkUpdate: call('update:check'),
   downloadUpdate: call('update:download'),
