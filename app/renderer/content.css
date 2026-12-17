@@ -1,0 +1,77 @@
+/* עיצוב תוכן ההערה – משותף לעורך, לתצוגת הגרסאות ולהדפסה / PDF */
+.ql-editor {
+  direction: rtl;
+  text-align: right;
+  padding: 22px 30px 40px;
+  line-height: 1.85;
+  color: #1e2a2e;
+}
+
+.ql-editor p, .ql-editor h1, .ql-editor h2, .ql-editor h3, .ql-editor blockquote {
+  unicode-bidi: plaintext;
+  text-align: start;
+}
+/* שורה ריקה: הסמן המהבהב מתחיל מימין (שורה שמתחילה באנגלית עוברת לשמאל רק כשמקלידים) */
+.ql-editor :is(p, h1, h2, h3, blockquote):has(> br:only-child),
+.ql-editor :is(p, h1, h2, h3, blockquote):has(.ql-cursor) {
+  unicode-bidi: isolate;
+  direction: rtl;
+}
+
+.ql-editor h1 { font-size: 1.6em; color: #1f6f5c; margin: 10px 0 6px; line-height: 1.4; }
+.ql-editor h2 { font-size: 1.32em; color: #24564a; margin: 8px 0 4px; line-height: 1.45; }
+.ql-editor h3 { font-size: 1.12em; color: #2d4a52; margin: 6px 0 2px; }
+
+.ql-editor ol { padding-left: 0; padding-right: 1.6em; }
+.ql-editor li { padding-left: 0; padding-right: 1.6em; }
+.ql-editor li > .ql-ui:before { margin-left: 0.35em; margin-right: -1.6em; text-align: left; }
+.ql-snow .ql-editor blockquote {
+  border-left: none;
+  border-right: 4px solid #8cc4b3;
+  padding: 4px 16px 4px 8px;
+  margin: 8px 0;
+  background: #f4faf7;
+  color: #33484e;
+  border-radius: 4px 0 0 4px;
+}
+.ql-snow .ql-editor a { color: #1a6aa8; }
+
+/* ---------- יישור, טבלה, קו מפריד ורשימת סימון ---------- */
+.ql-editor .ql-align-left { text-align: left; }
+.ql-editor .ql-align-right { text-align: right; }
+.ql-editor .ql-align-center { text-align: center; }
+.ql-editor .ql-align-justify { text-align: justify; }
+
+.ql-editor table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  width: 100%;
+  margin: 8px 0 12px;
+}
+.ql-editor td {
+  border: 1px solid #cdd9d4;
+  padding: 6px 10px;
+  vertical-align: top;
+  line-height: 1.6;
+}
+.ql-editor tr:first-child td {
+  background: #e6f2ed;
+  color: #1d5446;
+  font-weight: 700;
+}
+.ql-editor tr:not(:first-child):nth-child(odd) td { background: #fbfaf7; }
+
+.ql-editor hr {
+  border: none;
+  border-top: 1.5px solid #cfc8b9;
+  margin: 14px 4px;
+  cursor: default;
+}
+
+.ql-editor li[data-list=checked],
+.ql-editor li[data-list=unchecked] { padding-right: 1.8em; }
+.ql-editor li[data-list=checked] > .ql-ui,
+.ql-editor li[data-list=unchecked] > .ql-ui { color: #1f6f5c; cursor: pointer; }
+.ql-editor li[data-list=checked] > .ql-ui:before,
+.ql-editor li[data-list=unchecked] > .ql-ui:before { font-size: 1.25em; margin-right: -1.5em; }
+.ql-editor li[data-list=checked] { color: #8a969a; text-decoration: line-through; }

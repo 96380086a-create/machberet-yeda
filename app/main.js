@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, shell, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, Menu, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -20,10 +20,13 @@ app.setPath(
 const { Store } = require('./src/store');
 const updater = require('./src/updater');
 const { codeInfo, confirmStartup } = require('./src/code-info');
+const printer = require('./src/print');
 
 let win = null;
 let store = null;
 let allowClose = false;
+let lastExport = null;
+let lastPdfDir = null;
 
 if (!SMOKE_OUT && !app.requestSingleInstanceLock()) {
   app.quit();
@@ -168,6 +171,26 @@ function registerIpc() {
   });
   h('window:close', () => win.close());
   h('window:isMaximized', () => win.isMaximized());
+
+  h('note:print', (note) => printer.printWithDialog(note));
+  h('note:exportPdf', async (note) => {
+    const res = await dialog.showSaveDialog(win, {
+      title: 'שמירה כקובץ PDF',
+      defaultPath: path.join(lastPdfDir || app.getPath('documents'), `${printer.safeFileName(note.title)}.pdf`),
+      filters: [{ name: 'קובץ PDF', extensions: ['pdf'] }],
+    });
+    if (res.canceled || !res.filePath) return { canceled: true };
+    const buf = await printer.toPdf(note);
+    fs.writeFileSync(res.filePath, buf);
+    lastExport = res.filePath;
+    lastPdfDir = path.dirname(res.filePath);
+    return { ok: true, name: path.basename(res.filePath), folder: lastPdfDir };
+  });
+  h('note:openExport', () => (lastExport ? shell.openPath(lastExport) : ''));
+  h('note:showExport', () => {
+    if (lastExport) shell.showItemInFolder(lastExport);
+    return true;
+  });
   h('edit:command', (cmd) => {
     if (['cut', 'copy', 'paste', 'selectAll'].includes(cmd)) win.webContents[cmd]();
     return true;
@@ -236,10 +259,19 @@ function runSmokeTest() {
         }
       }
       result.confirm = await win.webContents.executeJavaScript('window.api.confirmStartup()');
+      // ייצוא ההערה הפתוחה ל-PDF
+      try {
+        const payload = await win.webContents.executeJavaScript('window.getPrintPayload()');
+        const pdf = await printer.toPdf(payload);
+        fs.writeFileSync(SMOKE_OUT.replace(/\.json$/i, '') + '.pdf', pdf);
+        result.pdf = { bytes: pdf.length, ok: pdf.subarray(0, 4).toString() === '%PDF' };
+      } catch (err) {
+        result.pdf = { ok: false, error: String(err && err.message ? err.message : err) };
+      }
       await new Promise((r) => setTimeout(r, 500));
       const img = await win.webContents.capturePage();
       fs.writeFileSync(SMOKE_OUT.replace(/\.json$/i, '') + '.png', img.toPNG());
-      result.ok = Boolean(result.selfTest && result.selfTest.ok) && errors.length === 0;
+      result.ok = Boolean(result.selfTest && result.selfTest.ok && result.pdf && result.pdf.ok) && errors.length === 0;
       clearTimeout(timeout);
       write(result.ok ? 0 : 1);
     } catch (err) {

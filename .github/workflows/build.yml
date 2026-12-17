@@ -87,6 +87,12 @@ jobs:
           Write-Output 'SCREENSHOT-BEGIN'
           [Convert]::ToBase64String([IO.File]::ReadAllBytes($jpg), 'InsertLineBreaks')
           Write-Output 'SCREENSHOT-END'
+          $pdf = Join-Path $env:RUNNER_TEMP 'smoke.pdf'
+          if (Test-Path $pdf) {
+            Write-Output 'PDF-BEGIN'
+            [Convert]::ToBase64String([IO.File]::ReadAllBytes($pdf), 'InsertLineBreaks')
+            Write-Output 'PDF-END'
+          }
 
       - name: שמירת תמונת מסך מהבדיקה
         if: always()

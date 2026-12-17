@@ -814,7 +814,7 @@
     if (kind === 'subcategory') return (byId('category', item.categoryId) || {}).name || '';
     const sub = byId('subcategory', item.subcategoryId);
     const cat = sub && byId('category', sub.categoryId);
-    return [cat && cat.name, sub && sub.name].filter(Boolean).join(' ‹ ');
+    return [cat && cat.name, sub && sub.name].filter(Boolean).join(' ← ');
   }
 
   function renderResults() {
@@ -843,7 +843,7 @@
       nodes.push(h('h3', {}, 'הערות'));
       for (const n of notes) {
         const { cat, sub, topic } = pathOfTopic(n.topicId);
-        const p = [cat, sub, topic].filter(Boolean).map((x) => x.name).join(' ‹ ');
+        const p = [cat, sub, topic].filter(Boolean).map((x) => x.name).join(' ← ');
         const sourceHit = n.source && findRanges(n.source, words).length;
         nodes.push(
           h(
@@ -1327,6 +1327,63 @@
     }
   }
 
+  // ---------- הדפסה וייצוא ל-PDF ----------
+  async function getPrintPayload() {
+    await flushNote();
+    if (!S.current) return null;
+    const { cat, sub, topic } = pathOfTopic(S.current.topicId);
+    return {
+      title: S.current.title.trim() || 'ללא כותרת',
+      source: S.current.source.trim(),
+      path: [cat, sub, topic].filter(Boolean).map((x) => x.name).join(' ← '),
+      date: fullDate(S.current.updated),
+      html: quill.root.innerHTML,
+    };
+  }
+  window.getPrintPayload = getPrintPayload;
+
+  async function printNote() {
+    const payload = await getPrintPayload();
+    if (!payload) return;
+    const btn = $('#btn-print');
+    btn.disabled = true;
+    try {
+      const r = await api.printNote(payload);
+      if (r && r.ok === false && r.reason && !/cancel/i.test(r.reason)) {
+        ui.alert({ title: 'ההדפסה לא הצליחה', message: `פרטים: ${r.reason}` });
+      }
+    } catch (err) {
+      ui.alert({ title: 'ההדפסה לא הצליחה', message: errText(err) });
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function exportPdf() {
+    const payload = await getPrintPayload();
+    if (!payload) return;
+    const btn = $('#btn-pdf');
+    btn.disabled = true;
+    try {
+      const r = await api.exportPdf(payload);
+      if (!r || r.canceled) return;
+      const body = h('div', { class: 'modal-body' }, h('p', {}, `הקובץ "${r.name}" נשמר בתיקייה:`), h('p', { style: 'direction:ltr;text-align:right;color:#55666b;font-size:13.5px' }, r.folder));
+      ui.open({
+        title: 'נשמר כקובץ PDF',
+        body,
+        buttons: [
+          { text: 'פתח את הקובץ', cls: 'primary-btn', onClick: (close) => { api.openExport(); close(); } },
+          { text: 'הצג בתיקייה', onClick: (close) => { api.showExport(); close(); } },
+          { text: 'סגירה' },
+        ],
+      });
+    } catch (err) {
+      ui.alert({ title: 'השמירה כ-PDF לא הצליחה', message: errText(err) });
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
   // ---------- פס הכותרת וכפתורי החלון ----------
   function bindTitleBar() {
     const wc = api.windowControls;
@@ -1362,6 +1419,8 @@
     $('#btn-new-note').addEventListener('click', () => newNote());
     $('#btn-delete-note').addEventListener('click', () => S.current && deleteNote(S.current.id));
     $('#btn-versions').addEventListener('click', () => showVersions());
+    $('#btn-print').addEventListener('click', () => printNote());
+    $('#btn-pdf').addEventListener('click', () => exportPdf());
     $('#btn-update').addEventListener('click', () => checkUpdates());
     $('#btn-data').addEventListener('click', () => api.openDataFolder());
     $('#btn-back-results').addEventListener('click', async () => {
@@ -1411,6 +1470,9 @@
       } else if (k === 's' || e.code === 'KeyS') {
         e.preventDefault();
         flushNote().then(() => S.current && toast('נשמר'));
+      } else if (k === 'p' || e.code === 'KeyP') {
+        e.preventDefault();
+        if (S.current) printNote();
       } else if (k === 'n' || e.code === 'KeyN') {
         e.preventDefault();
         newNote();

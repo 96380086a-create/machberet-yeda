@@ -5,6 +5,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'">
   <title>מחברת ידע</title>
   <link rel="stylesheet" href="vendor/quill.snow.css">
+  <link rel="stylesheet" href="content.css">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -111,6 +112,10 @@
               <div class="save-status" id="save-status"></div>
               <div class="meta" id="note-meta"></div>
               <div class="side-spacer"></div>
+              <div class="side-row">
+                <button id="btn-print" class="side-btn" title="הדפסת ההערה (Ctrl+P)">הדפסה</button>
+                <button id="btn-pdf" class="side-btn" title="שמירת ההערה כקובץ PDF">ייצוא ל-PDF</button>
+              </div>
               <button id="btn-versions" class="side-btn">גרסאות קודמות</button>
               <button id="btn-delete-note" class="side-btn danger">מחיקת ההערה</button>
             </div>

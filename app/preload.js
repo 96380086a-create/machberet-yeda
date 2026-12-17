@@ -24,6 +24,10 @@ contextBridge.exposeInMainWorld('api', {
   openReleasesPage: call('app:openReleasesPage'),
   confirmStartup: call('app:confirmStartup'),
   editCommand: call('edit:command'),
+  printNote: call('note:print'),
+  exportPdf: call('note:exportPdf'),
+  openExport: call('note:openExport'),
+  showExport: call('note:showExport'),
 
   checkUpdate: call('update:check'),
   downloadUpdate: call('update:download'),

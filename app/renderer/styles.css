@@ -358,6 +358,7 @@ body.maximized .tb-btn .ic-restore { display: block; }
   text-align: center;
 }
 .side-btn:hover { background: #f0ece3; }
+.side-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .side-btn.danger { color: var(--danger); border-color: #efc7c2; background: #fff; }
 .side-btn.danger:hover { background: #fdf0ee; }
 
@@ -479,40 +480,7 @@ body.maximized .tb-btn .ic-restore { display: block; }
   font-family: var(--font);
   font-size: 17px;
 }
-.ql-editor {
-  direction: rtl;
-  text-align: right;
-  padding: 22px 30px 40px;
-  line-height: 1.85;
-  color: #1e2a2e;
-}
-.ql-editor p, .ql-editor h1, .ql-editor h2, .ql-editor h3, .ql-editor blockquote {
-  unicode-bidi: plaintext;
-  text-align: start;
-}
-/* שורה ריקה: הסמן המהבהב מתחיל מימין (שורה שמתחילה באנגלית עוברת לשמאל רק כשמקלידים) */
-.ql-editor :is(p, h1, h2, h3, blockquote):has(> br:only-child),
-.ql-editor :is(p, h1, h2, h3, blockquote):has(.ql-cursor) {
-  unicode-bidi: isolate;
-  direction: rtl;
-}
-.ql-editor h1 { font-size: 1.6em; color: var(--accent); margin: 10px 0 6px; line-height: 1.4; }
-.ql-editor h2 { font-size: 1.32em; color: #24564a; margin: 8px 0 4px; line-height: 1.45; }
-.ql-editor h3 { font-size: 1.12em; color: #2d4a52; margin: 6px 0 2px; }
 .ql-editor.ql-blank::before { right: 30px; left: 30px; font-style: normal; color: #a0a9ad; text-align: right; }
-.ql-editor ol { padding-left: 0; padding-right: 1.6em; }
-.ql-editor li { padding-left: 0; padding-right: 1.6em; }
-.ql-editor li > .ql-ui:before { margin-left: 0.35em; margin-right: -1.6em; text-align: left; }
-.ql-snow .ql-editor blockquote {
-  border-left: none;
-  border-right: 4px solid #8cc4b3;
-  padding: 4px 16px 4px 8px;
-  margin: 8px 0;
-  background: #f4faf7;
-  color: #33484e;
-  border-radius: 4px 0 0 4px;
-}
-.ql-snow .ql-editor a { color: #1a6aa8; }
 ::highlight(search-hit) { background-color: var(--mark); color: inherit; }
 
 /* ---------- חלונות (דיאלוג) ---------- */
@@ -604,46 +572,6 @@ body.maximized .tb-btn .ic-restore { display: block; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: #d3ccbd; border-radius: 6px; border: 2px solid transparent; background-clip: padding-box; }
 .sidebar ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.2); background-clip: padding-box; }
-
-/* ---------- יישור, טבלה, קו מפריד ורשימת סימון ---------- */
-.ql-editor .ql-align-left { text-align: left; }
-.ql-editor .ql-align-right { text-align: right; }
-.ql-editor .ql-align-center { text-align: center; }
-.ql-editor .ql-align-justify { text-align: justify; }
-
-.ql-editor table {
-  border-collapse: collapse;
-  table-layout: fixed;
-  width: 100%;
-  margin: 8px 0 12px;
-}
-.ql-editor td {
-  border: 1px solid #cdd9d4;
-  padding: 6px 10px;
-  vertical-align: top;
-  line-height: 1.6;
-}
-.ql-editor tr:first-child td {
-  background: #e6f2ed;
-  color: #1d5446;
-  font-weight: 700;
-}
-.ql-editor tr:not(:first-child):nth-child(odd) td { background: #fbfaf7; }
-
-.ql-editor hr {
-  border: none;
-  border-top: 1.5px solid #cfc8b9;
-  margin: 14px 4px;
-  cursor: default;
-}
-
-.ql-editor li[data-list=checked],
-.ql-editor li[data-list=unchecked] { padding-right: 1.8em; }
-.ql-editor li[data-list=checked] > .ql-ui,
-.ql-editor li[data-list=unchecked] > .ql-ui { color: var(--accent); cursor: pointer; }
-.ql-editor li[data-list=checked] > .ql-ui:before,
-.ql-editor li[data-list=unchecked] > .ql-ui:before { font-size: 1.25em; margin-right: -1.5em; }
-.ql-editor li[data-list=checked] { color: #8a969a; text-decoration: line-through; }
 
 .ql-snow .ql-color-picker.ql-background .ql-picker-options { width: 116px; }
 .ql-snow .ql-color-picker.ql-background .ql-picker-item { width: 22px; height: 22px; border: 1px solid #d5cfc1; border-radius: 4px; }

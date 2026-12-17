@@ -18,6 +18,9 @@
     openReleasesPage: async () => { window.__openedReleases = true; },
     confirmStartup: async () => ({ source: 'bundled' }),
     editCommand: async (c) => { window.__lastEdit = c; return true; },
+    printNote: async (n) => { window.__printed = n; return { ok: true }; },
+    exportPdf: async (n) => { window.__exported = n; return { ok: true, name: 'B12.pdf', folder: 'C:\\Users\\user\\Documents' }; },
+    openExport: async () => true, showExport: async () => true,
     checkUpdate: async () => {
       if (window.__updateMode === 'available') return { status: 'available', kind: 'small', current: '1.0.2', latest: '1.0.3', notes: '## מה חדש\n- **העברת הערה** לנושא אחר\n- תיקוני באגים', asset: { name: 'x.asar', size: 412345 } };
       if (window.__updateMode === 'error') return { status: 'error', current: '1.0.0', message: 'net::ERR_CERT_AUTHORITY_INVALID' };
