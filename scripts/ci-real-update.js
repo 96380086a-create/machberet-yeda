@@ -41,7 +41,15 @@ function run(name, extra) {
   return result;
 }
 
-const a = run('old-version-downloads-small-update', ['--smoke-update']);
+// גיטהאב לפעמים מציג את הגרסה החדשה רק אחרי כמה שניות – מנסים שוב עד כמה פעמים
+const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+let a = null;
+for (let attempt = 1; attempt <= 6; attempt += 1) {
+  a = run(`old-version-downloads-small-update-${attempt}`, ['--smoke-update']);
+  if (a && a.updateCheck && a.updateCheck.status === 'available') break;
+  console.log('new version not visible yet, waiting 30 seconds');
+  sleep(30000);
+}
 if (!a || !a.ok) fail('old version smoke failed');
 if (!a.updateCheck || a.updateCheck.status !== 'available') fail(`update not found: ${JSON.stringify(a && a.updateCheck)}`);
 if (a.updateCheck.kind !== 'small') fail('update is not small');

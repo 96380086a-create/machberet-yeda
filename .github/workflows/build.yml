@@ -154,7 +154,7 @@ jobs:
   # אחרי פרסום: בדיקה אמיתית מול גיטהאב – הגרסה הקודמת מקבלת את העדכון הקטן החדש
   verify-small-update:
     needs: windows
-    if: needs.windows.outputs.released == 'true'
+    if: needs.windows.outputs.released == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
     continue-on-error: true
     steps:
