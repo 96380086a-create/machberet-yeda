@@ -40,12 +40,14 @@ body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .ql-editor hr { border-top-color: #777; }
 `;
 
-function buildHtml(note, { forPdf }) {
+function buildHtml(note) {
   const meta = [];
   if (note.path) meta.push(`<div><b>נושא:</b> ${esc(note.path)}</div>`);
   if (note.source) meta.push(`<div><b>מקור:</b> ${esc(note.source)}</div>`);
   if (note.date) meta.push(`<div><b>תאריך:</b> ${esc(note.date)}</div>`);
-  const page = forPdf ? '@page { size: A4; }' : '@page { size: A4; margin: 16mm 16mm 18mm; }';
+  // שוליים ומספרי עמודים מוגדרים בדף עצמו, כך שההדפסה וה-PDF יוצאים זהים
+  const page = `@page { size: A4; margin: 15mm 16mm 17mm;
+    @bottom-center { content: "עמוד " counter(page) " מתוך " counter(pages); font-family: "Segoe UI", Arial, sans-serif; font-size: 8.5pt; color: #555; direction: rtl; } }`;
   return `<!doctype html>
 <html lang="he" dir="rtl"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
@@ -59,9 +61,9 @@ function buildHtml(note, { forPdf }) {
 </body></html>`;
 }
 
-async function withDocWindow(note, opts, fn) {
+async function withDocWindow(note, fn) {
   const file = path.join(app.getPath('temp'), `machberet-print-${process.pid}-${Date.now()}.html`);
-  fs.writeFileSync(file, buildHtml(note, opts), 'utf8');
+  fs.writeFileSync(file, buildHtml(note), 'utf8');
   const w = new BrowserWindow({
     show: false,
     width: 900,
@@ -77,23 +79,24 @@ async function withDocWindow(note, opts, fn) {
   }
 }
 
-const FOOTER = `<div style="font-size:9px;width:100%;text-align:center;color:#555;font-family:'Segoe UI',Arial,sans-serif;direction:rtl;">
-עמוד <span class="pageNumber"></span> מתוך <span class="totalPages"></span></div>`;
-
 function toPdf(note) {
-  return withDocWindow(note, { forPdf: true }, (w) => w.webContents.printToPDF({
+  return withDocWindow(note, (w) => w.webContents.printToPDF({
     pageSize: 'A4',
     printBackground: true,
-    margins: { top: 0.6, bottom: 0.75, left: 0.6, right: 0.6 },
-    displayHeaderFooter: true,
-    headerTemplate: '<div></div>',
-    footerTemplate: FOOTER,
+    preferCSSPageSize: true,
   }));
 }
 
-function printWithDialog(note) {
-  return withDocWindow(note, { forPdf: false }, (w) => new Promise((resolve) => {
-    w.webContents.print({ silent: false, printBackground: true }, (ok, reason) => resolve({ ok, reason }));
+// הדפסה ישירה למדפסת שנבחרה בחלון "הדפסה" של התוכנה (בלי חלון ההדפסה של ווינדוס)
+function printSilent(note, { deviceName = '', copies = 1, color = false } = {}) {
+  return withDocWindow(note, (w) => new Promise((resolve) => {
+    w.webContents.print({
+      silent: true,
+      deviceName,
+      copies: Math.max(1, Math.min(99, Number(copies) || 1)),
+      color: Boolean(color),
+      printBackground: true,
+    }, (ok, reason) => resolve({ ok, reason }));
   }));
 }
 
@@ -102,4 +105,4 @@ function safeFileName(title) {
   return s || 'הערה';
 }
 
-module.exports = { toPdf, printWithDialog, safeFileName, buildHtml };
+module.exports = { toPdf, printSilent, safeFileName, buildHtml };

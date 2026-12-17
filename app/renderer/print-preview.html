@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src file:">
+  <title>הדפסה</title>
+  <link rel="stylesheet" href="print-preview.css">
+</head>
+<body>
+  <header class="titlebar">
+    <div class="tb-title"><img src="icon.png" alt=""><span>הדפסה</span><span class="tb-note" id="doc-title"></span></div>
+    <div class="tb-buttons">
+      <button class="tb-btn tb-close" id="tb-close" title="סגירה" aria-label="סגירה">
+        <svg width="10" height="10" viewBox="0 0 10 10"><path d="M0.5 0.5l9 9M9.5 0.5l-9 9" stroke="currentColor" stroke-width="1.1"/></svg>
+      </button>
+    </div>
+  </header>
+  <main class="pv">
+    <aside class="panel">
+      <label class="field"><span>מדפסת</span><select id="printer"></select></label>
+      <label class="field"><span>מספר עותקים</span><input id="copies" type="number" min="1" max="99" value="1"></label>
+      <label class="field"><span>צבע</span>
+        <select id="color"><option value="bw">שחור-לבן</option><option value="color">צבע</option></select>
+      </label>
+      <div class="hint">בצד שמאל רואים איך ההערה תיראה על הדף.</div>
+      <div class="spacer"></div>
+      <div class="status" id="status"></div>
+      <button class="primary-btn" id="btn-print">הדפס</button>
+      <button class="secondary-btn" id="btn-pdf">שמירה כ-PDF</button>
+      <button class="secondary-btn" id="btn-cancel">ביטול</button>
+    </aside>
+    <section class="paper">
+      <div class="loading" id="loading">מכין תצוגה…</div>
+      <iframe id="pdf" title="תצוגה לפני הדפסה"></iframe>
+    </section>
+  </main>
+  <script src="print-preview.js"></script>
+</body>
+</html>

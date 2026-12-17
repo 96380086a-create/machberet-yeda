@@ -21,6 +21,7 @@ const { Store } = require('./src/store');
 const updater = require('./src/updater');
 const { codeInfo, confirmStartup } = require('./src/code-info');
 const printer = require('./src/print');
+const { registerPreviewIpc, openPrintPreview } = require('./src/preview');
 
 let win = null;
 let store = null;
@@ -172,7 +173,17 @@ function registerIpc() {
   h('window:close', () => win.close());
   h('window:isMaximized', () => win.isMaximized());
 
-  h('note:print', (note) => printer.printWithDialog(note));
+  registerPreviewIpc({
+    onExported: (file) => {
+      lastExport = file;
+      lastPdfDir = path.dirname(file);
+    },
+    lastPdfDir: () => lastPdfDir,
+  });
+  h('note:print', async (note) => {
+    await openPrintPreview(win, note);
+    return { ok: true };
+  });
   h('note:exportPdf', async (note) => {
     const res = await dialog.showSaveDialog(win, {
       title: 'שמירה כקובץ PDF',
@@ -265,6 +276,13 @@ function runSmokeTest() {
         const pdf = await printer.toPdf(payload);
         fs.writeFileSync(SMOKE_OUT.replace(/\.json$/i, '') + '.pdf', pdf);
         result.pdf = { bytes: pdf.length, ok: pdf.subarray(0, 4).toString() === '%PDF' };
+        // חלון "הדפסה" עם התצוגה המקדימה
+        const pv = await openPrintPreview(win, payload);
+        await new Promise((r) => setTimeout(r, 4000));
+        const pimg = await pv.webContents.capturePage();
+        fs.writeFileSync(SMOKE_OUT.replace(/\.json$/i, '') + '-preview.png', pimg.toPNG());
+        result.preview = await pv.webContents.executeJavaScript('({ printers: document.querySelectorAll("#printer option").length, title: document.querySelector("#doc-title").textContent })');
+        pv.close();
       } catch (err) {
         result.pdf = { ok: false, error: String(err && err.message ? err.message : err) };
       }
