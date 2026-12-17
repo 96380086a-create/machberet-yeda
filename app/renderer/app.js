@@ -140,8 +140,8 @@
   // ---------- מצב התוכנה ----------
   const KIND = {
     category: { list: 'categories', parentKey: null, parentKind: null, label: 'נושא ראשי', def: 'הנושא הראשי', newLabel: 'נושא ראשי חדש' },
-    subcategory: { list: 'subcategories', parentKey: 'categoryId', parentKind: 'category', label: 'תת נושא', def: 'תת הנושא', newLabel: 'תת נושא חדש' },
-    topic: { list: 'topics', parentKey: 'subcategoryId', parentKind: 'subcategory', label: 'נושא', def: 'הנושא', newLabel: 'נושא חדש' },
+    subcategory: { list: 'subcategories', parentKey: 'categoryId', parentKind: 'category', label: 'ערך', def: 'הערך', newLabel: 'ערך חדש' },
+    topic: { list: 'topics', parentKey: 'subcategoryId', parentKind: 'subcategory', label: 'ערך משנה', def: 'ערך המשנה', newLabel: 'ערך משנה חדש' },
   };
   const KIND_ORDER = ['category', 'subcategory', 'topic'];
 
@@ -256,10 +256,10 @@
     document.querySelector(`[data-add="${kind}"]`).disabled = !parent;
     const empty = $(`#empty-${kind}`);
     if (!parent) {
-      empty.textContent = kind === 'subcategory' ? 'בחר נושא ראשי מהרשימה מימין.' : 'בחר תת נושא.';
+      empty.textContent = kind === 'subcategory' ? 'בחר נושא ראשי מהרשימה מימין.' : 'בחר ערך.';
       empty.hidden = false;
     } else if (!items.length) {
-      empty.textContent = `אין עדיין ${kind === 'subcategory' ? 'תתי נושאים' : 'נושאים'} כאן. לחץ על + כדי להוסיף.`;
+      empty.textContent = `אין עדיין ${kind === 'subcategory' ? 'ערכים' : 'ערכי משנה'} כאן. לחץ על + כדי להוסיף.`;
       empty.hidden = false;
     } else {
       empty.hidden = true;
@@ -280,13 +280,13 @@
     const empty = $('#empty-notes');
     if (!topic) {
       ul.replaceChildren();
-      empty.textContent = 'בחר נושא כדי לראות את ההערות שלו.';
+      empty.textContent = 'בחר ערך משנה כדי לראות את ההערות שלו.';
       empty.hidden = false;
       return;
     }
     const notes = notesOfTopic(topic.id);
     empty.hidden = notes.length > 0;
-    empty.textContent = 'אין עדיין הערות בנושא הזה.';
+    empty.textContent = 'אין עדיין הערות בערך המשנה הזה.';
     ul.replaceChildren(
       ...notes.map((n) => {
         const meta = [n.source, shortDate(n.updated)].filter(Boolean).join(' · ');
@@ -331,7 +331,7 @@
     const topic = S.sel.topic && byId('topic', S.sel.topic);
     let icon = '📚';
     let title = 'ברוכים הבאים למחברת הידע';
-    let text = 'בחר נושא ראשי מימין, אחר כך תת נושא ונושא – ושם תוכל לרשום הערות על מה שקראת ושמעת.';
+    let text = 'בחר נושא ראשי מימין, אחר כך ערך וערך משנה – ושם תוכל לרשום הערות על מה שקראת ושמעת.';
     let button = null;
     if (topic) {
       const count = notesOfTopic(topic.id).length;
@@ -339,12 +339,12 @@
       title = topic.name;
       text = count
         ? 'בחר הערה מהרשימה למעלה, או צור הערה חדשה.'
-        : 'אין עדיין הערות בנושא הזה. זה הזמן לרשום את הראשונה.';
+        : 'אין עדיין הערות בערך המשנה הזה. זה הזמן לרשום את הראשונה.';
       button = h('button', { class: 'primary-btn', onclick: () => newNote() }, '+ הערה חדשה');
     } else if (S.sel.subcategory) {
-      text = 'בחר נושא מהרשימה למעלה, או הוסף נושא חדש בלחיצה על +.';
+      text = 'בחר ערך משנה מהרשימה למעלה, או הוסף ערך משנה חדש בלחיצה על +.';
     } else if (S.sel.category) {
-      text = 'בחר תת נושא מהרשימה למעלה, או הוסף תת נושא חדש בלחיצה על +.';
+      text = 'בחר ערך מהרשימה למעלה, או הוסף ערך חדש בלחיצה על +.';
     }
     ph.replaceChildren(
       h('div', { class: 'ph-icon' }, icon),
@@ -826,7 +826,7 @@
       h('div', { class: 'results-head', html: `${total === 1 ? 'נמצאה תוצאה אחת' : total ? `נמצאו ${total} תוצאות` : 'לא נמצאו תוצאות'} עבור <span class="q">"${esc(q.trim())}"</span>` }),
     ];
     if (items.length) {
-      nodes.push(h('h3', {}, 'נושאים'));
+      nodes.push(h('h3', {}, 'נושאים וערכים'));
       for (const { kind, item } of items) {
         const p = pathText(kind, item);
         nodes.push(
@@ -909,7 +909,7 @@
     const parent = parentId ? byId(k.parentKind, parentId) : null;
     const name = await ui.prompt({
       title: k.newLabel,
-      label: parent ? `שם ה${k.label} בתוך "${parent.name}"` : 'שם הנושא הראשי',
+      label: parent ? `שם ${k.def} בתוך "${parent.name}"` : 'שם הנושא הראשי',
       okText: 'הוסף',
     });
     if (!name) return;
@@ -944,8 +944,8 @@
   async function deleteItem(kind, item) {
     const c = await api.countDescendants(kind, item.id);
     const parts = [];
-    if (c.subcategories) parts.push(c.subcategories === 1 ? 'תת נושא אחד' : `${c.subcategories} תתי נושאים`);
-    if (c.topics) parts.push(c.topics === 1 ? 'נושא אחד' : `${c.topics} נושאים`);
+    if (c.subcategories) parts.push(c.subcategories === 1 ? 'ערך אחד' : `${c.subcategories} ערכים`);
+    if (c.topics) parts.push(c.topics === 1 ? 'ערך משנה אחד' : `${c.topics} ערכי משנה`);
     if (c.notes) parts.push(c.notes === 1 ? 'הערה אחת' : `${c.notes} הערות`);
     let message = `למחוק את ${KIND[kind].def} "${item.name}"?`;
     if (parts.length) message += `\n\nיימחקו יחד איתו גם: ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} ו${parts[parts.length - 1]}` : parts[0]}.`;

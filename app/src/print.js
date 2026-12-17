@@ -42,7 +42,7 @@ body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 
 function buildHtml(note) {
   const meta = [];
-  if (note.path) meta.push(`<div><b>נושא:</b> ${esc(note.path)}</div>`);
+  if (note.path) meta.push(`<div><b>מיקום:</b> ${esc(note.path)}</div>`);
   if (note.source) meta.push(`<div><b>מקור:</b> ${esc(note.source)}</div>`);
   if (note.date) meta.push(`<div><b>תאריך:</b> ${esc(note.date)}</div>`);
   // שוליים ומספרי עמודים מוגדרים בדף עצמו, כך שההדפסה וה-PDF יוצאים זהים
