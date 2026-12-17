@@ -1,7 +1,7 @@
 {
   "name": "machberet-yeda",
   "productName": "מחברת ידע",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "description": "מחברת ידע – תוכנה לרישום הערות על כל מה שקוראים ושומעים, מסודרות לפי נושאים",
   "main": "loader.js",
   "author": {
