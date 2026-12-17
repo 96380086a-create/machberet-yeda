@@ -197,6 +197,11 @@ function runSmokeTest() {
     try {
       await new Promise((r) => setTimeout(r, 1500));
       result.selfTest = await win.webContents.executeJavaScript('window.runSelfTest()');
+      // בדיקת החיבור לשרת העדכונים (נרשמת לבדיקה, לא מכשילה את הבנייה)
+      result.updateCheck = await Promise.race([
+        updater.check(),
+        new Promise((r) => setTimeout(() => r({ status: 'timeout' }), 20000)),
+      ]);
       await new Promise((r) => setTimeout(r, 500));
       const img = await win.webContents.capturePage();
       fs.writeFileSync(SMOKE_OUT.replace(/\.json$/i, '') + '.png', img.toPNG());

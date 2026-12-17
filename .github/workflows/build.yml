@@ -44,6 +44,23 @@ jobs:
           $r = Get-Content $out -Raw -Encoding utf8 | ConvertFrom-Json
           if (-not $r.ok) { Write-Error 'smoke test failed'; exit 1 }
 
+      - name: בדיקת קובץ ההתקנה (התקנה שקטה והפעלה של התוכנה המותקנת)
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem dist -Filter 'MachberetYeda-Setup-*.exe' | Select-Object -First 1
+          $p = Start-Process -FilePath $setup.FullName -ArgumentList '/S' -PassThru -Wait
+          "installer exit code: $($p.ExitCode)"
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'MachberetYeda.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { Write-Error 'installed app not found'; exit 1 }
+          "installed at: $($exe.FullName)"
+          $out = Join-Path $env:RUNNER_TEMP 'smoke-installed.json'
+          $q = Start-Process -FilePath $exe.FullName -ArgumentList "--smoke-test=$out" -PassThru
+          if (-not $q.WaitForExit(120000)) { $q.Kill(); Write-Error 'timeout'; exit 1 }
+          Get-Content $out -Encoding utf8
+          $r = Get-Content $out -Raw -Encoding utf8 | ConvertFrom-Json
+          if (-not $r.ok) { Write-Error 'installed app smoke test failed'; exit 1 }
+          exit 0
+
       - name: תמונת המסך מהבדיקה ביומן (לבדיקה מרחוק)
         if: always()
         shell: pwsh
