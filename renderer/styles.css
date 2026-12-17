@@ -457,6 +457,12 @@ input, textarea { font-family: inherit; font-size: inherit; color: inherit; }
   unicode-bidi: plaintext;
   text-align: start;
 }
+/* שורה ריקה: הסמן המהבהב מתחיל מימין (שורה שמתחילה באנגלית עוברת לשמאל רק כשמקלידים) */
+.ql-editor :is(p, h1, h2, h3, blockquote):has(> br:only-child),
+.ql-editor :is(p, h1, h2, h3, blockquote):has(.ql-cursor) {
+  unicode-bidi: isolate;
+  direction: rtl;
+}
 .ql-editor h1 { font-size: 1.6em; color: var(--accent); margin: 10px 0 6px; line-height: 1.4; }
 .ql-editor h2 { font-size: 1.32em; color: #24564a; margin: 8px 0 4px; line-height: 1.45; }
 .ql-editor h3 { font-size: 1.12em; color: #2d4a52; margin: 6px 0 2px; }
