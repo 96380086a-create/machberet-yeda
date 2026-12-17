@@ -1,0 +1,1301 @@
+'use strict';
+/* global Quill, Highlight */
+
+(() => {
+  const api = window.api;
+
+  // ---------- כלי עזר ----------
+  const $ = (sel) => document.querySelector(sel);
+
+  function h(tag, props, ...children) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(props || {})) {
+      if (v === null || v === undefined || v === false) continue;
+      if (k === 'class') node.className = v;
+      else if (k === 'html') node.innerHTML = v;
+      else if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
+      else if (k === 'dataset') Object.assign(node.dataset, v);
+      else node.setAttribute(k, v === true ? '' : v);
+    }
+    for (const c of children.flat()) {
+      if (c === null || c === undefined || c === false) continue;
+      node.append(c instanceof Node ? c : document.createTextNode(String(c)));
+    }
+    return node;
+  }
+
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  // ---------- תאריך עברי ----------
+  function gematria(n) {
+    const ones = ['', 'א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ז', 'ח', 'ט'];
+    const tens = ['', 'י', 'כ', 'ל', 'מ', 'נ', 'ס', 'ע', 'פ', 'צ'];
+    const hundreds = ['', 'ק', 'ר', 'ש', 'ת', 'תק', 'תר', 'תש', 'תת', 'תתק'];
+    let s = hundreds[Math.floor(n / 100)] || '';
+    const r = n % 100;
+    if (r === 15) s += 'טו';
+    else if (r === 16) s += 'טז';
+    else s += tens[Math.floor(r / 10)] + ones[r % 10];
+    return s.length === 1 ? `${s}׳` : `${s.slice(0, -1)}״${s.slice(-1)}`;
+  }
+
+  const hebFmt = new Intl.DateTimeFormat('he-u-ca-hebrew', { day: 'numeric', month: 'long', year: 'numeric' });
+  function hebrewDate(d) {
+    try {
+      const parts = hebFmt.formatToParts(d);
+      const get = (t) => (parts.find((p) => p.type === t) || {}).value;
+      const day = parseInt(get('day'), 10);
+      const year = parseInt(get('year'), 10);
+      const month = get('month');
+      if (!day || !year || !month) return '';
+      return `${gematria(day)} ב${month} ${gematria(year % 1000)}`;
+    } catch {
+      return '';
+    }
+  }
+  const civilFmt = new Intl.DateTimeFormat('he-IL', { day: 'numeric', month: 'numeric', year: 'numeric' });
+  const timeFmt = new Intl.DateTimeFormat('he-IL', { hour: '2-digit', minute: '2-digit' });
+  function fullDate(iso) {
+    const d = new Date(iso);
+    return `${hebrewDate(d)} (${civilFmt.format(d)}, ${timeFmt.format(d)})`;
+  }
+  function shortDate(iso) {
+    const d = new Date(iso);
+    const today = new Date();
+    if (d.toDateString() === today.toDateString()) return `היום ${timeFmt.format(d)}`;
+    return hebrewDate(d) || civilFmt.format(d);
+  }
+
+  // ---------- נרמול לחיפוש: בלי ניקוד וטעמים, בלי הבדל בין אותיות גדולות לקטנות ----------
+  const STRIP = /[\u0591-\u05C7]/;
+  function norm(str) {
+    const s = String(str || '');
+    let out = '';
+    const map = [];
+    for (let i = 0; i < s.length; i += 1) {
+      let ch = s[i];
+      if (STRIP.test(ch)) continue;
+      if (ch === '״' || ch === '“' || ch === '”' || ch === '„') ch = '"';
+      else if (ch === '׳' || ch === '‘' || ch === '’') ch = "'";
+      else if (ch === '־') ch = '-';
+      const low = ch.toLowerCase();
+      for (let j = 0; j < low.length; j += 1) {
+        out += low[j];
+        map.push(i);
+      }
+    }
+    return { out, map };
+  }
+
+  function findRanges(str, words) {
+    const { out, map } = norm(str);
+    const ranges = [];
+    for (const w of words) {
+      let i = out.indexOf(w);
+      while (i !== -1) {
+        ranges.push([map[i], map[i + w.length - 1] + 1]);
+        i = out.indexOf(w, i + w.length);
+      }
+    }
+    ranges.sort((a, b) => a[0] - b[0]);
+    const merged = [];
+    for (const r of ranges) {
+      const last = merged[merged.length - 1];
+      if (last && r[0] <= last[1]) last[1] = Math.max(last[1], r[1]);
+      else merged.push([...r]);
+    }
+    return merged;
+  }
+
+  function markHtml(str, words) {
+    const s = String(str || '');
+    const ranges = findRanges(s, words);
+    let html = '';
+    let pos = 0;
+    for (const [a, b] of ranges) {
+      html += esc(s.slice(pos, a)) + '<mark>' + esc(s.slice(a, b)) + '</mark>';
+      pos = b;
+    }
+    return html + esc(s.slice(pos));
+  }
+
+  function snippet(text, words, radius = 90) {
+    const s = String(text || '').replace(/\s+/g, ' ').trim();
+    const ranges = findRanges(s, words);
+    if (!ranges.length) return s.length > 200 ? `${s.slice(0, 200)}…` : s;
+    const [start, end] = ranges[0];
+    let a = Math.max(0, start - radius);
+    let b = Math.min(s.length, end + radius * 1.6);
+    if (a > 0) {
+      const sp = s.indexOf(' ', a);
+      if (sp !== -1 && sp < start) a = sp + 1;
+    }
+    if (b < s.length) {
+      const sp = s.lastIndexOf(' ', b);
+      if (sp > end) b = sp;
+    }
+    return (a > 0 ? '…' : '') + s.slice(a, b) + (b < s.length ? '…' : '');
+  }
+
+  // ---------- מצב התוכנה ----------
+  const KIND = {
+    category: { list: 'categories', parentKey: null, parentKind: null, label: 'נושא ראשי', def: 'הנושא הראשי', newLabel: 'נושא ראשי חדש' },
+    subcategory: { list: 'subcategories', parentKey: 'categoryId', parentKind: 'category', label: 'תת נושא', def: 'תת הנושא', newLabel: 'תת נושא חדש' },
+    topic: { list: 'topics', parentKey: 'subcategoryId', parentKind: 'subcategory', label: 'נושא', def: 'הנושא', newLabel: 'נושא חדש' },
+  };
+  const KIND_ORDER = ['category', 'subcategory', 'topic'];
+
+  const S = {
+    data: { categories: [], subcategories: [], topics: [], notes: [] },
+    sel: { category: null, subcategory: null, topic: null, note: null },
+    counts: { category: new Map(), subcategory: new Map(), topic: new Map() },
+    current: null,
+    view: 'normal', // normal | note | results
+    loading: false,
+    dirty: false,
+    dirtySinceSnapshot: false,
+    saveTimer: null,
+    search: { q: '', words: [], active: false },
+    hayCache: new Map(),
+    info: {},
+  };
+
+  let quill = null;
+  let saveChain = Promise.resolve();
+
+  const byId = (kind, id) => S.data[KIND[kind].list].find((x) => x.id === id) || null;
+  const noteMeta = (id) => S.data.notes.find((n) => n.id === id) || null;
+
+  function itemsOf(kind) {
+    const k = KIND[kind];
+    const all = S.data[k.list];
+    if (!k.parentKey) return all;
+    const parentId = S.sel[k.parentKind];
+    return parentId ? all.filter((x) => x[k.parentKey] === parentId) : [];
+  }
+
+  function pathOfTopic(topicId) {
+    const topic = byId('topic', topicId);
+    const sub = topic && byId('subcategory', topic.subcategoryId);
+    const cat = sub && byId('category', sub.categoryId);
+    return { cat, sub, topic };
+  }
+
+  function recount() {
+    const byTopic = new Map();
+    for (const n of S.data.notes) byTopic.set(n.topicId, (byTopic.get(n.topicId) || 0) + 1);
+    const bySub = new Map();
+    for (const t of S.data.topics) bySub.set(t.subcategoryId, (bySub.get(t.subcategoryId) || 0) + (byTopic.get(t.id) || 0));
+    const byCat = new Map();
+    for (const s of S.data.subcategories) byCat.set(s.categoryId, (byCat.get(s.categoryId) || 0) + (bySub.get(s.id) || 0));
+    S.counts = { category: byCat, subcategory: bySub, topic: byTopic };
+  }
+
+  function validateSelection() {
+    const s = S.sel;
+    if (s.category && !byId('category', s.category)) s.category = null;
+    const sub = s.subcategory && byId('subcategory', s.subcategory);
+    if (!sub || sub.categoryId !== s.category) s.subcategory = null;
+    const topic = s.topic && byId('topic', s.topic);
+    if (!topic || topic.subcategoryId !== s.subcategory) s.topic = null;
+    const note = s.note && noteMeta(s.note);
+    if (!note || note.topicId !== s.topic) s.note = null;
+  }
+
+  function persistSelection() {
+    try {
+      localStorage.setItem('machberet.sel', JSON.stringify(S.sel));
+    } catch {
+      /* לא חשוב */
+    }
+  }
+
+  async function reloadData() {
+    S.data = await api.getState();
+    S.hayCache.clear();
+    recount();
+    validateSelection();
+  }
+
+  // ---------- ציור הרשימות ----------
+  function renderList(kind) {
+    const ul = $(`#list-${kind}`);
+    const items = itemsOf(kind);
+    const counts = S.counts[kind];
+    ul.replaceChildren(
+      ...items.map((item) => {
+        const n = counts.get(item.id) || 0;
+        const li = h(
+          'li',
+          { class: `item${S.sel[kind] === item.id ? ' selected' : ''}`, title: item.name, dataset: { id: item.id } },
+          h('span', { class: 'name' }, item.name),
+          n ? h('span', { class: 'count', title: n === 1 ? 'הערה אחת' : `${n} הערות` }, String(n)) : null,
+          h('button', {
+            class: 'more',
+            title: 'אפשרויות',
+            onclick: (e) => {
+              e.stopPropagation();
+              showItemMenu(kind, item, e);
+            },
+          }, '⋮'),
+        );
+        li.addEventListener('click', () => select(kind, item.id));
+        li.addEventListener('dblclick', () => renameItem(kind, item));
+        li.addEventListener('contextmenu', (e) => {
+          e.preventDefault();
+          showItemMenu(kind, item, e);
+        });
+        return li;
+      }),
+    );
+
+    if (kind === 'category') return;
+    const parentKind = KIND[kind].parentKind;
+    const parent = S.sel[parentKind] && byId(parentKind, S.sel[parentKind]);
+    $(`#parent-${kind}`).textContent = parent ? `בתוך: ${parent.name}` : '';
+    document.querySelector(`[data-add="${kind}"]`).disabled = !parent;
+    const empty = $(`#empty-${kind}`);
+    if (!parent) {
+      empty.textContent = kind === 'subcategory' ? 'בחר נושא ראשי מהרשימה מימין.' : 'בחר תת נושא.';
+      empty.hidden = false;
+    } else if (!items.length) {
+      empty.textContent = `אין עדיין ${kind === 'subcategory' ? 'תתי נושאים' : 'נושאים'} כאן. לחץ על + כדי להוסיף.`;
+      empty.hidden = false;
+    } else {
+      empty.hidden = true;
+    }
+  }
+
+  function notesOfTopic(topicId) {
+    return S.data.notes
+      .filter((n) => n.topicId === topicId)
+      .sort((a, b) => String(b.created).localeCompare(String(a.created)));
+  }
+
+  function renderNotesList() {
+    const ul = $('#list-notes');
+    const topic = S.sel.topic && byId('topic', S.sel.topic);
+    $('#btn-new-note').disabled = !topic;
+    $('#parent-notes').textContent = topic ? `בתוך: ${topic.name}` : '';
+    const empty = $('#empty-notes');
+    if (!topic) {
+      ul.replaceChildren();
+      empty.textContent = 'בחר נושא כדי לראות את ההערות שלו.';
+      empty.hidden = false;
+      return;
+    }
+    const notes = notesOfTopic(topic.id);
+    empty.hidden = notes.length > 0;
+    empty.textContent = 'אין עדיין הערות בנושא הזה.';
+    ul.replaceChildren(
+      ...notes.map((n) => {
+        const meta = [n.source, shortDate(n.updated)].filter(Boolean).join(' · ');
+        const li = h(
+          'li',
+          { class: `item note-item${S.sel.note === n.id ? ' selected' : ''}`, dataset: { id: n.id } },
+          h('div', { class: `note-title${n.title.trim() ? '' : ' untitled'}` }, n.title.trim() || 'ללא כותרת'),
+          h('div', { class: 'note-meta' }, meta),
+        );
+        li.addEventListener('click', () => openNote(n.id));
+        li.addEventListener('contextmenu', (e) => {
+          e.preventDefault();
+          showMenu(e, [{ label: 'מחיקת ההערה', danger: true, action: () => deleteNote(n.id) }]);
+        });
+        return li;
+      }),
+    );
+  }
+
+  function renderBreadcrumb() {
+    const bc = $('#breadcrumb');
+    if (!S.current) return bc.replaceChildren();
+    const { cat, sub, topic } = pathOfTopic(S.current.topicId);
+    const parts = [cat, sub, topic].filter(Boolean).map((x) => x.name);
+    const nodes = [];
+    parts.forEach((p, i) => {
+      if (i) nodes.push(h('span', { class: 'sep' }, '‹'));
+      nodes.push(h('span', { class: 'crumb' }, p));
+    });
+    bc.replaceChildren(...nodes);
+  }
+
+  function renderMeta() {
+    if (!S.current) return;
+    $('#note-meta').innerHTML =
+      `<div><b>נכתבה:</b> ${esc(fullDate(S.current.created))}</div>` +
+      `<div><b>עודכנה:</b> ${esc(fullDate(S.current.updated))}</div>`;
+  }
+
+  function renderPlaceholder() {
+    const ph = $('#placeholder');
+    const topic = S.sel.topic && byId('topic', S.sel.topic);
+    let icon = '📚';
+    let title = 'ברוכים הבאים למחברת הידע';
+    let text = 'בחר נושא ראשי מימין, אחר כך תת נושא ונושא – ושם תוכל לרשום הערות על מה שקראת ושמעת.';
+    let button = null;
+    if (topic) {
+      const count = notesOfTopic(topic.id).length;
+      icon = '📝';
+      title = topic.name;
+      text = count
+        ? 'בחר הערה מהרשימה למעלה, או צור הערה חדשה.'
+        : 'אין עדיין הערות בנושא הזה. זה הזמן לרשום את הראשונה.';
+      button = h('button', { class: 'primary-btn', onclick: () => newNote() }, '+ הערה חדשה');
+    } else if (S.sel.subcategory) {
+      text = 'בחר נושא מהרשימה למעלה, או הוסף נושא חדש בלחיצה על +.';
+    } else if (S.sel.category) {
+      text = 'בחר תת נושא מהרשימה למעלה, או הוסף תת נושא חדש בלחיצה על +.';
+    }
+    ph.replaceChildren(
+      h('div', { class: 'ph-icon' }, icon),
+      h('div', { class: 'ph-title' }, title),
+      h('div', { class: 'ph-text' }, text),
+      button,
+    );
+  }
+
+  function renderWorkspace() {
+    const showResults = S.view === 'results' && S.search.active;
+    const showNote = !showResults && Boolean(S.current);
+    $('#results').hidden = !showResults;
+    $('#note-view').hidden = !showNote;
+    $('#placeholder').hidden = showResults || showNote;
+    if (!showResults && !showNote) renderPlaceholder();
+    const back = S.search.active && !showResults;
+    $('#back-bar').hidden = !back;
+    if (back) $('#back-bar-text').textContent = `חיפוש: "${S.search.q.trim()}"`;
+    if (showNote) renderBreadcrumb();
+  }
+
+  function renderAll() {
+    recount();
+    for (const kind of KIND_ORDER) renderList(kind);
+    renderNotesList();
+    renderWorkspace();
+  }
+
+  // ---------- בחירה וניווט ----------
+  async function select(kind, id) {
+    const s = S.sel;
+    if (s[kind] !== id) {
+      await closeNote();
+      if (kind === 'category') {
+        S.sel = { category: id, subcategory: null, topic: null, note: null };
+      } else if (kind === 'subcategory') {
+        s.subcategory = id;
+        s.topic = null;
+        s.note = null;
+      } else {
+        s.topic = id;
+        s.note = null;
+      }
+    }
+    if (S.view === 'results') S.view = 'normal';
+    persistSelection();
+    renderAll();
+  }
+
+  function selectPathOf(topicId) {
+    const { cat, sub, topic } = pathOfTopic(topicId);
+    S.sel.category = cat ? cat.id : null;
+    S.sel.subcategory = sub ? sub.id : null;
+    S.sel.topic = topic ? topic.id : null;
+  }
+
+  // ---------- עורך ----------
+  function initEditor() {
+    quill = new Quill('#editor', {
+      theme: 'snow',
+      placeholder: 'כתוב כאן את מה שלמדת…',
+      formats: ['header', 'bold', 'italic', 'underline', 'strike', 'color', 'background', 'list', 'blockquote', 'link'],
+      modules: {
+        toolbar: [
+          [{ header: [1, 2, 3, false] }],
+          ['bold', 'italic', 'underline', 'strike'],
+          [{ color: [] }, { background: [] }],
+          [{ list: 'ordered' }, { list: 'bullet' }],
+          ['blockquote', 'link'],
+          ['clean'],
+        ],
+        history: { delay: 800, maxStack: 300, userOnly: true },
+      },
+    });
+
+    // בהדבקה מאתרים – בלי הצבעים של האתר, כדי שהטקסט יישאר נקי וקריא
+    quill.clipboard.addMatcher(Node.ELEMENT_NODE, (node, delta) => {
+      for (const op of delta.ops) {
+        if (op.attributes) {
+          delete op.attributes.color;
+          delete op.attributes.background;
+          if (!Object.keys(op.attributes).length) delete op.attributes;
+        }
+      }
+      return delta;
+    });
+
+    const tips = {
+      '.ql-bold': 'מודגש (Ctrl+B)',
+      '.ql-italic': 'נטוי (Ctrl+I)',
+      '.ql-underline': 'קו תחתון (Ctrl+U)',
+      '.ql-strike': 'קו חוצה',
+      '.ql-blockquote': 'ציטוט',
+      '.ql-link': 'קישור',
+      '.ql-clean': 'ניקוי עיצוב',
+      '.ql-list[value="ordered"]': 'רשימה ממוספרת',
+      '.ql-list[value="bullet"]': 'רשימת תבליטים',
+      '.ql-header': 'גודל כותרת',
+      '.ql-color': 'צבע טקסט',
+      '.ql-background': 'צבע הדגשה (מרקר)',
+    };
+    const toolbar = quill.getModule('toolbar').container;
+    for (const [sel, tip] of Object.entries(tips)) {
+      toolbar.querySelectorAll(sel).forEach((n) => n.setAttribute('title', tip));
+    }
+
+    quill.on('text-change', (_d, _o, source) => {
+      if (source !== 'user' || S.loading) return;
+      clearEditorHighlights();
+      scheduleSave();
+    });
+    $('#note-title').addEventListener('input', () => scheduleSave());
+    $('#note-source').addEventListener('input', () => scheduleSave());
+  }
+
+  function setStatus(kind, err) {
+    const el = $('#save-status');
+    el.className = `save-status ${kind}`;
+    if (kind === 'pending') el.textContent = 'שומר…';
+    else if (kind === 'saved') el.textContent = `✓ נשמר אוטומטית ${timeFmt.format(new Date())}`;
+    else if (kind === 'error') el.textContent = `שגיאה בשמירה – מנסה שוב… ${err ? `(${err.message || err})` : ''}`;
+    else el.textContent = '';
+  }
+
+  function scheduleSave() {
+    if (S.loading || !S.current) return;
+    S.dirty = true;
+    S.dirtySinceSnapshot = true;
+    setStatus('pending');
+    clearTimeout(S.saveTimer);
+    S.saveTimer = setTimeout(() => saveNow(), 700);
+  }
+
+  function saveNow() {
+    clearTimeout(S.saveTimer);
+    saveChain = saveChain.then(async () => {
+      if (!S.current || !S.dirty) return;
+      const patch = {
+        id: S.current.id,
+        title: $('#note-title').value,
+        source: $('#note-source').value,
+        delta: { ops: quill.getContents().ops },
+        text: quill.getText(),
+      };
+      S.dirty = false;
+      try {
+        const meta = await api.saveNote(patch);
+        if (S.current && S.current.id === patch.id) {
+          Object.assign(S.current, patch, meta);
+          renderMeta();
+          setStatus('saved');
+        }
+        const idx = S.data.notes.findIndex((n) => n.id === meta.id);
+        if (idx !== -1) S.data.notes[idx] = meta;
+        S.hayCache.delete(meta.id);
+        renderNotesList();
+      } catch (err) {
+        S.dirty = true;
+        setStatus('error', err);
+        clearTimeout(S.saveTimer);
+        S.saveTimer = setTimeout(() => saveNow(), 3000);
+      }
+    });
+    return saveChain;
+  }
+
+  // שומר ושומר גרסה (אם היו שינויים מאז הגרסה האחרונה)
+  async function flushNote() {
+    await saveNow();
+    if (S.current && S.dirtySinceSnapshot) {
+      try {
+        await api.snapshot(S.current.id);
+        S.dirtySinceSnapshot = false;
+      } catch {
+        /* ננסה בפעם הבאה */
+      }
+    }
+  }
+
+  async function closeNote() {
+    if (!S.current) return;
+    await flushNote();
+    S.current = null;
+    S.sel.note = null;
+    clearEditorHighlights();
+  }
+
+  async function openNote(id, { words } = {}) {
+    if (S.current && S.current.id === id) {
+      if (S.view === 'results') S.view = 'note';
+      renderAll();
+      if (words && words.length) highlightInEditor(words);
+      return;
+    }
+    await closeNote();
+    const note = await api.getNote(id);
+    S.current = note;
+    selectPathOf(note.topicId);
+    S.sel.note = id;
+    S.view = 'note';
+    S.loading = true;
+    quill.setContents(note.delta, 'silent');
+    quill.history.clear();
+    $('#note-title').value = note.title;
+    $('#note-source').value = note.source;
+    S.loading = false;
+    S.dirty = false;
+    S.dirtySinceSnapshot = false;
+    setStatus('');
+    persistSelection();
+    renderAll();
+    renderMeta();
+    quill.root.scrollTop = 0;
+    if (words && words.length) requestAnimationFrame(() => highlightInEditor(words));
+    else clearEditorHighlights();
+  }
+
+  async function newNote() {
+    if (!S.sel.topic) return;
+    const note = await api.createNote(S.sel.topic);
+    const { delta, ...meta } = note;
+    S.data.notes.push(meta);
+    await openNote(note.id);
+    $('#note-title').focus();
+  }
+
+  async function deleteNote(id) {
+    const meta = noteMeta(id);
+    if (!meta) return;
+    const ok = await ui.confirm({
+      title: 'מחיקת הערה',
+      message: `למחוק את ההערה "${meta.title.trim() || 'ללא כותרת'}"?\n\nגם הגרסאות הקודמות שלה יימחקו.`,
+      okText: 'מחק',
+      danger: true,
+    });
+    if (!ok) return;
+    if (S.current && S.current.id === id) {
+      clearTimeout(S.saveTimer);
+      S.dirty = false;
+      S.dirtySinceSnapshot = false;
+      S.current = null;
+      S.sel.note = null;
+    }
+    await api.deleteNote(id);
+    await reloadData();
+    persistSelection();
+    if (S.search.active) runSearch(true);
+    renderAll();
+    toast('ההערה נמחקה');
+  }
+
+  // ---------- הדגשת מילות החיפוש בתוך העורך ----------
+  function clearEditorHighlights() {
+    if (window.CSS && CSS.highlights) CSS.highlights.delete('search-hit');
+  }
+
+  function highlightInEditor(words) {
+    if (!(window.CSS && CSS.highlights && typeof Highlight === 'function')) return;
+    const ranges = [];
+    const walker = document.createTreeWalker(quill.root, NodeFilter.SHOW_TEXT);
+    let node = walker.nextNode();
+    while (node) {
+      for (const [a, b] of findRanges(node.data, words)) {
+        const r = new Range();
+        r.setStart(node, a);
+        r.setEnd(node, b);
+        ranges.push(r);
+      }
+      node = walker.nextNode();
+    }
+    if (!ranges.length) return clearEditorHighlights();
+    CSS.highlights.set('search-hit', new Highlight(...ranges));
+    const first = ranges[0].startContainer.parentElement;
+    if (first) first.scrollIntoView({ block: 'center' });
+  }
+
+  // ---------- חיפוש ----------
+  function hayOf(n) {
+    const c = S.hayCache.get(n.id);
+    if (c && c.updated === n.updated) return c.hay;
+    const hay = norm(`${n.title}\n${n.source}\n${n.text}`).out;
+    S.hayCache.set(n.id, { updated: n.updated, hay });
+    return hay;
+  }
+
+  function doSearch(words) {
+    const items = [];
+    for (const kind of KIND_ORDER) {
+      for (const item of S.data[KIND[kind].list]) {
+        const hay = norm(item.name).out;
+        if (words.every((w) => hay.includes(w))) items.push({ kind, item });
+      }
+    }
+    const notes = S.data.notes.filter((n) => {
+      const hay = hayOf(n);
+      return words.every((w) => hay.includes(w));
+    });
+    notes.sort((a, b) => {
+      const ta = words.some((w) => norm(a.title).out.includes(w)) ? 0 : 1;
+      const tb = words.some((w) => norm(b.title).out.includes(w)) ? 0 : 1;
+      return ta - tb || String(b.updated).localeCompare(String(a.updated));
+    });
+    return { items, notes };
+  }
+
+  function pathText(kind, item) {
+    if (kind === 'category') return '';
+    if (kind === 'subcategory') return (byId('category', item.categoryId) || {}).name || '';
+    const sub = byId('subcategory', item.subcategoryId);
+    const cat = sub && byId('category', sub.categoryId);
+    return [cat && cat.name, sub && sub.name].filter(Boolean).join(' ‹ ');
+  }
+
+  function renderResults() {
+    const { q, words } = S.search;
+    const { items, notes } = S.search.results;
+    const box = $('#results');
+    const total = items.length + notes.length;
+    const nodes = [
+      h('div', { class: 'results-head', html: `${total === 1 ? 'נמצאה תוצאה אחת' : total ? `נמצאו ${total} תוצאות` : 'לא נמצאו תוצאות'} עבור <span class="q">"${esc(q.trim())}"</span>` }),
+    ];
+    if (items.length) {
+      nodes.push(h('h3', {}, 'נושאים'));
+      for (const { kind, item } of items) {
+        const p = pathText(kind, item);
+        nodes.push(
+          h(
+            'div',
+            { class: 'result', onclick: () => goToItem(kind, item) },
+            h('div', { class: 'r-title' }, h('span', { class: 'r-kind' }, KIND[kind].label), h('span', { html: markHtml(item.name, words) })),
+            p ? h('div', { class: 'r-path' }, p) : null,
+          ),
+        );
+      }
+    }
+    if (notes.length) {
+      nodes.push(h('h3', {}, 'הערות'));
+      for (const n of notes) {
+        const { cat, sub, topic } = pathOfTopic(n.topicId);
+        const p = [cat, sub, topic].filter(Boolean).map((x) => x.name).join(' ‹ ');
+        const sourceHit = n.source && findRanges(n.source, words).length;
+        nodes.push(
+          h(
+            'div',
+            { class: 'result', onclick: () => openFromSearch(n) },
+            h('div', { class: 'r-title', html: n.title.trim() ? markHtml(n.title, words) : '<span style="color:#8a969a;font-weight:400">ללא כותרת</span>' }),
+            h('div', { class: 'r-path' }, `${p} · ${shortDate(n.updated)}`),
+            n.text.trim() ? h('div', { class: 'r-snippet', html: markHtml(snippet(n.text, words), words) }) : null,
+            sourceHit ? h('div', { class: 'r-source', html: `מקור: ${markHtml(n.source, words)}` }) : null,
+          ),
+        );
+      }
+    }
+    if (!total) nodes.push(h('div', { class: 'no-results' }, 'נסה מילה אחרת או חלק ממילה.'));
+    box.replaceChildren(...nodes);
+    box.scrollTop = 0;
+  }
+
+  function runSearch(keepView) {
+    const q = $('#search-input').value;
+    $('#search-clear').hidden = !q;
+    const words = norm(q).out.split(/\s+/).filter(Boolean);
+    if (q.trim().length < 2 || !words.length) {
+      S.search = { q: '', words: [], active: false };
+      if (S.view === 'results') S.view = S.current ? 'note' : 'normal';
+      clearEditorHighlights();
+      renderWorkspace();
+      return;
+    }
+    S.search = { q, words, active: true, results: doSearch(words) };
+    if (!keepView) S.view = 'results';
+    renderResults();
+    renderWorkspace();
+  }
+
+  async function goToItem(kind, item) {
+    await closeNote();
+    if (kind === 'category') S.sel = { category: item.id, subcategory: null, topic: null, note: null };
+    if (kind === 'subcategory') S.sel = { category: item.categoryId, subcategory: item.id, topic: null, note: null };
+    if (kind === 'topic') {
+      selectPathOf(item.id);
+      S.sel.note = null;
+    }
+    S.view = 'normal';
+    persistSelection();
+    renderAll();
+  }
+
+  async function openFromSearch(n) {
+    await openNote(n.id, { words: S.search.words });
+  }
+
+  function clearSearch() {
+    $('#search-input').value = '';
+    runSearch();
+  }
+
+  // ---------- פעולות על נושאים ----------
+  async function addItem(kind) {
+    const k = KIND[kind];
+    const parentId = k.parentKind ? S.sel[k.parentKind] : null;
+    if (k.parentKind && !parentId) return;
+    const parent = parentId ? byId(k.parentKind, parentId) : null;
+    const name = await ui.prompt({
+      title: k.newLabel,
+      label: parent ? `שם ה${k.label} בתוך "${parent.name}"` : 'שם הנושא הראשי',
+      okText: 'הוסף',
+    });
+    if (!name) return;
+    try {
+      const item = await api.addItem(kind, parentId, name);
+      await reloadData();
+      await select(kind, item.id);
+    } catch (err) {
+      ui.alert({ title: 'לא ניתן להוסיף', message: errText(err) });
+    }
+  }
+
+  async function renameItem(kind, item) {
+    const name = await ui.prompt({ title: `שינוי שם ${KIND[kind].def}`, label: 'שם חדש', value: item.name, okText: 'שמור' });
+    if (!name || name === item.name) return;
+    try {
+      await api.renameItem(kind, item.id, name);
+      await reloadData();
+      renderAll();
+      if (S.search.active) runSearch(true);
+    } catch (err) {
+      ui.alert({ title: 'לא ניתן לשנות שם', message: errText(err) });
+    }
+  }
+
+  async function moveItem(kind, item, dir) {
+    await api.moveItem(kind, item.id, dir);
+    await reloadData();
+    renderAll();
+  }
+
+  async function deleteItem(kind, item) {
+    const c = await api.countDescendants(kind, item.id);
+    const parts = [];
+    if (c.subcategories) parts.push(c.subcategories === 1 ? 'תת נושא אחד' : `${c.subcategories} תתי נושאים`);
+    if (c.topics) parts.push(c.topics === 1 ? 'נושא אחד' : `${c.topics} נושאים`);
+    if (c.notes) parts.push(c.notes === 1 ? 'הערה אחת' : `${c.notes} הערות`);
+    let message = `למחוק את ${KIND[kind].def} "${item.name}"?`;
+    if (parts.length) message += `\n\nיימחקו יחד איתו גם: ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} ו${parts[parts.length - 1]}` : parts[0]}.`;
+    message += '\n\nאי אפשר לבטל את המחיקה.';
+    const ok = await ui.confirm({ title: 'מחיקה', message, okText: 'מחק', danger: true });
+    if (!ok) return;
+    // אם ההערה הפתוחה נמצאת בתוך מה שנמחק – סוגרים אותה בלי לשמור
+    if (S.current) {
+      const p = pathOfTopic(S.current.topicId);
+      const inside = (kind === 'category' && p.cat && p.cat.id === item.id)
+        || (kind === 'subcategory' && p.sub && p.sub.id === item.id)
+        || (kind === 'topic' && p.topic && p.topic.id === item.id);
+      if (inside) {
+        clearTimeout(S.saveTimer);
+        S.dirty = false;
+        S.dirtySinceSnapshot = false;
+        S.current = null;
+        S.sel.note = null;
+      }
+    }
+    await api.deleteItem(kind, item.id);
+    await reloadData();
+    persistSelection();
+    if (S.search.active) runSearch(true);
+    renderAll();
+    toast(`"${item.name}" נמחק`);
+  }
+
+  function showItemMenu(kind, item, e) {
+    const siblings = itemsOf(kind);
+    const pos = siblings.findIndex((x) => x.id === item.id);
+    showMenu(e, [
+      { label: 'שינוי שם', action: () => renameItem(kind, item) },
+      { label: 'הזזה למעלה', disabled: pos <= 0, action: () => moveItem(kind, item, -1) },
+      { label: 'הזזה למטה', disabled: pos === -1 || pos >= siblings.length - 1, action: () => moveItem(kind, item, 1) },
+      { sep: true },
+      { label: 'מחיקה', danger: true, action: () => deleteItem(kind, item) },
+    ]);
+  }
+
+  // ---------- תפריט, הודעות וחלונות ----------
+  function showMenu(e, entries) {
+    const menu = $('#menu');
+    menu.replaceChildren(
+      ...entries.map((en) =>
+        en.sep
+          ? h('hr')
+          : h('button', {
+            class: en.danger ? 'danger' : '',
+            disabled: en.disabled || null,
+            onclick: () => {
+              hideMenu();
+              en.action();
+            },
+          }, en.label),
+      ),
+    );
+    menu.hidden = false;
+    const { innerWidth: W, innerHeight: H } = window;
+    const r = menu.getBoundingClientRect();
+    let x = e.clientX - r.width;
+    let y = e.clientY;
+    if (x < 8) x = Math.min(e.clientX, W - r.width - 8);
+    if (y + r.height > H - 8) y = H - r.height - 8;
+    menu.style.left = `${x}px`;
+    menu.style.top = `${y}px`;
+  }
+  function hideMenu() {
+    $('#menu').hidden = true;
+  }
+
+  let toastTimer = null;
+  function toast(text) {
+    const t = $('#toast');
+    t.textContent = text;
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.hidden = true; }, 3200);
+  }
+
+  function errText(err) {
+    const m = String(err && err.message ? err.message : err);
+    return m.replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+  }
+
+  const ui = {
+    open({ title, body, buttons, wide, onClose }) {
+      const overlay = h('div', { class: 'modal-overlay' });
+      const close = (value) => {
+        overlay.remove();
+        document.removeEventListener('keydown', onKey, true);
+        if (onClose) onClose(value);
+      };
+      const btns = buttons.map((b) =>
+        h('button', { class: b.cls || 'secondary-btn', onclick: () => (b.onClick ? b.onClick(close) : close(b.value)) }, b.text),
+      );
+      const modal = h(
+        'div',
+        { class: `modal${wide ? ' wide' : ''}` },
+        title ? h('div', { class: 'modal-title' }, title) : null,
+        body,
+        h('div', { class: 'modal-buttons' }, ...btns),
+      );
+      overlay.append(modal);
+      overlay.addEventListener('mousedown', (e) => {
+        if (e.target === overlay) close(undefined);
+      });
+      function onKey(e) {
+        if (e.key === 'Escape') {
+          e.stopPropagation();
+          close(undefined);
+        }
+      }
+      document.addEventListener('keydown', onKey, true);
+      document.body.append(overlay);
+      return { close, modal, buttons: btns };
+    },
+
+    prompt({ title, label, value = '', okText = 'אישור' }) {
+      return new Promise((resolve) => {
+        const input = h('input', { value, maxlength: '200' });
+        input.value = value;
+        const body = h('div', { class: 'modal-body' }, h('label', { class: 'field' }, h('span', {}, label), input));
+        const submit = (close) => {
+          const v = input.value.replace(/\s+/g, ' ').trim();
+          if (!v) return input.focus();
+          return close(v);
+        };
+        const m = ui.open({
+          title,
+          body,
+          buttons: [
+            { text: okText, cls: 'primary-btn', onClick: submit },
+            { text: 'ביטול', value: null },
+          ],
+          onClose: (v) => resolve(v || null),
+        });
+        input.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') submit(m.close);
+        });
+        setTimeout(() => {
+          input.focus();
+          input.select();
+        }, 0);
+      });
+    },
+
+    confirm({ title, message, okText = 'אישור', danger = false }) {
+      return new Promise((resolve) => {
+        const body = h('div', { class: 'modal-body' }, ...String(message).split('\n\n').map((p) => h('p', {}, p)));
+        const m = ui.open({
+          title,
+          body,
+          buttons: [
+            { text: okText, cls: danger ? 'danger-btn' : 'primary-btn', value: true },
+            { text: 'ביטול', value: false },
+          ],
+          onClose: (v) => resolve(Boolean(v)),
+        });
+        setTimeout(() => m.buttons[1].focus(), 0);
+      });
+    },
+
+    alert({ title, message }) {
+      return new Promise((resolve) => {
+        const body = h('div', { class: 'modal-body' }, ...String(message).split('\n\n').map((p) => h('p', {}, p)));
+        ui.open({ title, body, buttons: [{ text: 'סגור', cls: 'primary-btn' }], onClose: () => resolve() });
+      });
+    },
+  };
+
+  // ---------- גרסאות קודמות ----------
+  async function showVersions() {
+    if (!S.current) return;
+    await flushNote();
+    const noteId = S.current.id;
+    const versions = (await api.listVersions(noteId)).slice().reverse();
+
+    const list = h('ul', { class: 'versions-list' });
+    const head = h('div', { class: 'vp-head' });
+    const previewHost = h('div');
+    const preview = h('div', { class: 'version-preview' }, head, previewHost);
+    let viewer = null;
+    let chosen = null;
+
+    const currentDelta = JSON.stringify(S.current.delta);
+    const isCurrent = (v) => JSON.stringify(v.delta) === currentDelta && v.title === S.current.title && v.source === S.current.source;
+
+    const body = versions.length
+      ? h('div', { class: 'versions' }, list, preview)
+      : h('div', { class: 'versions-empty' }, 'עדיין אין גרסאות קודמות להערה הזו. גרסה נשמרת בכל פעם שעוברים להערה אחרת או סוגרים את התוכנה אחרי שינוי, וגם כל 10 דקות של כתיבה.');
+
+    const restoreBtn = { text: 'שחזור הגרסה הזו', cls: 'primary-btn', onClick: (close) => restore(close) };
+    const m = ui.open({
+      title: `גרסאות קודמות – ${S.current.title.trim() || 'ללא כותרת'}`,
+      body,
+      wide: true,
+      buttons: versions.length ? [restoreBtn, { text: 'סגירה' }] : [{ text: 'סגירה', cls: 'primary-btn' }],
+    });
+    if (!versions.length) return;
+    const restoreEl = m.buttons[0];
+
+    viewer = new Quill(previewHost, { theme: 'snow', readOnly: true, modules: { toolbar: false } });
+
+    function choose(v, li) {
+      chosen = v;
+      list.querySelectorAll('li').forEach((x) => x.classList.remove('selected'));
+      li.classList.add('selected');
+      head.innerHTML = `<b>${esc(v.title.trim() || 'ללא כותרת')}</b>` + (v.source ? `<div>מקור: ${esc(v.source)}</div>` : '');
+      viewer.setContents(v.delta, 'silent');
+      restoreEl.disabled = isCurrent(v);
+    }
+
+    versions.forEach((v, i) => {
+      const d = new Date(v.savedAt);
+      const li = h(
+        'li',
+        {},
+        h('div', { class: 'v-date' }, `${hebrewDate(d)} ${timeFmt.format(d)}`, isCurrent(v) ? h('span', { class: 'v-current' }, 'הנוכחית') : null),
+        h('div', { class: 'v-sub' }, `${civilFmt.format(d)} · ${(v.text || '').trim().split(/\s+/).filter(Boolean).length} מילים`),
+      );
+      li.addEventListener('click', () => choose(v, li));
+      list.append(li);
+      if (i === 0) choose(v, li);
+    });
+
+    async function restore(close) {
+      if (!chosen || isCurrent(chosen)) return;
+      S.loading = true;
+      quill.setContents(chosen.delta, 'silent');
+      $('#note-title').value = chosen.title;
+      $('#note-source').value = chosen.source;
+      S.loading = false;
+      S.dirty = true;
+      S.dirtySinceSnapshot = true;
+      await flushNote();
+      close();
+      toast('הגרסה שוחזרה. מה שהיה לפני כן שמור ברשימת הגרסאות.');
+    }
+  }
+
+  // ---------- עדכונים ----------
+  function explainUpdateError(msg) {
+    const m = String(msg || '');
+    if (/CERT|SSL/i.test(m)) return 'יש בעיה באישור האבטחה של החיבור. אם אתה גולש דרך נטפרי, ודא שתעודת האבטחה של נטפרי מותקנת במחשב.';
+    if (/INTERNET_DISCONNECTED|NAME_NOT_RESOLVED|TIMED_OUT|CONNECTION|ADDRESS_UNREACHABLE|NETWORK/i.test(m)) return 'לא הצלחתי להתחבר לאינטרנט. בדוק את החיבור ונסה שוב.';
+    if (/HTTP (403|429)/.test(m)) return 'השרת של גיטהאב סירב זמנית לבקשה. נסה שוב בעוד כשעה.';
+    if (/BLOCKED|HTTP (418|451)/i.test(m)) return 'נראה שהגישה לעדכון נחסמה על ידי הסינון.';
+    return `פרטי השגיאה: ${m}`;
+  }
+
+  function releaseNotesText(md) {
+    return String(md || '')
+      .replace(/\r/g, '')
+      .replace(/^#+\s*/gm, '')
+      .replace(/\*\*(.+?)\*\*/g, '$1')
+      .replace(/^\s*[-*]\s+/gm, '• ')
+      .trim();
+  }
+
+  async function checkUpdates({ quiet = false } = {}) {
+    const btn = $('#btn-update');
+    if (!quiet) {
+      btn.disabled = true;
+      btn.textContent = 'בודק…';
+    }
+    let info;
+    try {
+      info = await api.checkUpdate();
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'חפש עדכונים';
+    }
+    if (info.status === 'available') {
+      btn.classList.add('has-update');
+      btn.textContent = 'יש עדכון חדש!';
+    }
+    if (quiet) return;
+
+    if (info.status === 'latest') {
+      ui.alert({ title: 'אין עדכון חדש', message: `יש לך כבר את הגרסה האחרונה (${info.current}).` });
+    } else if (info.status === 'none') {
+      ui.alert({ title: 'אין עדכון חדש', message: `עדיין לא פורסמה גרסה חדשה. הגרסה שלך: ${info.current}.` });
+    } else if (info.status === 'error') {
+      const body = h('div', { class: 'modal-body' }, h('p', {}, 'לא הצלחתי לבדוק אם יש עדכון.'), h('p', {}, explainUpdateError(info.message)));
+      ui.open({
+        title: 'בדיקת עדכונים',
+        body,
+        buttons: [
+          { text: 'פתח את דף ההורדות בדפדפן', cls: 'primary-btn', onClick: (close) => { api.openReleasesPage(); close(); } },
+          { text: 'סגירה' },
+        ],
+      });
+    } else if (info.status === 'available') {
+      showUpdateDialog(info);
+    }
+  }
+
+  function showUpdateDialog(info) {
+    const notes = releaseNotesText(info.notes);
+    const bar = h('div');
+    const progress = h('div', { class: 'progress', hidden: true }, bar);
+    const ptext = h('div', { class: 'progress-text' });
+    const body = h(
+      'div',
+      { class: 'modal-body' },
+      h('p', {}, `גרסה חדשה זמינה: ${info.latest}  (הגרסה שלך: ${info.current})`),
+      notes ? h('div', { class: 'release-notes' }, notes) : null,
+      progress,
+      ptext,
+    );
+    let stage = 'ready';
+    const m = ui.open({
+      title: 'עדכון חדש',
+      body,
+      buttons: [
+        { text: 'הורד והתקן', cls: 'primary-btn', onClick: () => go() },
+        { text: 'לא עכשיו' },
+      ],
+    });
+    const [mainBtn] = m.buttons;
+    if (!info.asset) {
+      mainBtn.textContent = 'פתח את דף ההורדות בדפדפן';
+      stage = 'browser';
+    }
+
+    async function go() {
+      if (stage === 'browser') {
+        api.openReleasesPage();
+        return m.close();
+      }
+      if (stage === 'downloaded') {
+        mainBtn.disabled = true;
+        ptext.textContent = 'שומר את ההערות ומפעיל את ההתקנה…';
+        await flushNote();
+        await api.installUpdate();
+        return undefined;
+      }
+      if (stage !== 'ready') return undefined;
+      stage = 'downloading';
+      mainBtn.disabled = true;
+      progress.hidden = false;
+      ptext.textContent = 'מוריד…';
+      const off = api.onUpdateProgress(({ got, total }) => {
+        const pct = total ? Math.round((got / total) * 100) : 0;
+        bar.style.width = `${pct}%`;
+        ptext.textContent = total ? `מוריד… ${pct}% (${(got / 1048576).toFixed(1)} מתוך ${(total / 1048576).toFixed(1)} מגה)` : `מוריד… ${(got / 1048576).toFixed(1)} מגה`;
+      });
+      try {
+        await api.downloadUpdate();
+        stage = 'downloaded';
+        bar.style.width = '100%';
+        ptext.textContent = 'ההורדה הושלמה. בלחיצה על "התקן עכשיו" התוכנה תיסגר, העדכון יותקן והיא תיפתח מחדש. ההערות שלך נשמרות.';
+        mainBtn.textContent = 'התקן עכשיו';
+        mainBtn.disabled = false;
+      } catch (err) {
+        stage = 'browser';
+        ptext.textContent = `ההורדה נכשלה. ${explainUpdateError(errText(err))}`;
+        mainBtn.textContent = 'פתח את דף ההורדות בדפדפן';
+        mainBtn.disabled = false;
+      } finally {
+        off();
+      }
+      return undefined;
+    }
+  }
+
+  // ---------- חיבור הכפתורים ----------
+  function bindUi() {
+    document.querySelectorAll('[data-add]').forEach((b) => b.addEventListener('click', () => addItem(b.dataset.add)));
+    $('#btn-new-note').addEventListener('click', () => newNote());
+    $('#btn-delete-note').addEventListener('click', () => S.current && deleteNote(S.current.id));
+    $('#btn-versions').addEventListener('click', () => showVersions());
+    $('#btn-update').addEventListener('click', () => checkUpdates());
+    $('#btn-data').addEventListener('click', () => api.openDataFolder());
+    $('#btn-back-results').addEventListener('click', async () => {
+      await flushNote();
+      S.view = 'results';
+      runSearch();
+    });
+
+    let searchTimer = null;
+    const input = $('#search-input');
+    input.addEventListener('input', () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => runSearch(), 160);
+    });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') clearSearch();
+      if (e.key === 'Enter') {
+        S.view = 'results';
+        runSearch();
+      }
+    });
+    input.addEventListener('focus', () => {
+      if (S.search.active && S.view !== 'results') {
+        S.view = 'results';
+        renderWorkspace();
+      }
+    });
+    $('#search-clear').addEventListener('click', () => clearSearch());
+
+    document.addEventListener('mousedown', (e) => {
+      if (!$('#menu').contains(e.target)) hideMenu();
+    });
+    window.addEventListener('blur', hideMenu);
+    window.addEventListener('resize', hideMenu);
+
+    document.addEventListener('keydown', (e) => {
+      if (!e.ctrlKey || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (k === 'f' || e.code === 'KeyF') {
+        e.preventDefault();
+        input.focus();
+        input.select();
+      } else if (k === 's' || e.code === 'KeyS') {
+        e.preventDefault();
+        flushNote().then(() => S.current && toast('נשמר'));
+      } else if (k === 'n' || e.code === 'KeyN') {
+        e.preventDefault();
+        newNote();
+      }
+    });
+
+    setInterval(() => {
+      if (S.current && S.dirtySinceSnapshot) flushNote();
+    }, 10 * 60 * 1000);
+
+    api.onFlushRequest(() => flushNote());
+  }
+
+  // ---------- בדיקה עצמית (מורצת אוטומטית בבנייה בגיטהאב) ----------
+  async function runSelfTest() {
+    const log = [];
+    let ok = true;
+    const check = (cond, msg) => {
+      log.push(`${cond ? 'OK  ' : 'FAIL'} ${msg}`);
+      if (!cond) ok = false;
+    };
+    try {
+      check(document.querySelectorAll('#list-category li').length >= 9, 'main topics are shown');
+      const cat = S.data.categories.find((c) => c.name === 'תוספי תזונה');
+      await select('category', cat.id);
+      const sub = S.data.subcategories.find((s) => s.name === 'ויטמינים');
+      await select('subcategory', sub.id);
+      check(document.querySelectorAll('#list-topic li').length === 4, 'four topics under vitamins');
+      const topic = S.data.topics.find((t) => t.name === 'B12' && t.subcategoryId === sub.id);
+      await select('topic', topic.id);
+      await newNote();
+      $('#note-title').value = 'בדיקה אוטומטית';
+      $('#note-source').value = 'שיעור לדוגמה';
+      quill.setContents([
+        { insert: 'כותרת לדוגמה' },
+        { insert: '\n', attributes: { header: 2 } },
+        { insert: 'ויטמין B12 ' },
+        { insert: 'חשוב', attributes: { bold: true } },
+        { insert: ' לאנרגיה ולמערכת העצבים.\n' },
+        { insert: 'נקודה ראשונה' },
+        { insert: '\n', attributes: { list: 'bullet' } },
+        { insert: 'נקודה שנייה' },
+        { insert: '\n', attributes: { list: 'bullet' } },
+      ], 'user');
+      await flushNote();
+      const saved = await api.getNote(S.current.id);
+      check(saved.text.includes('B12') && saved.title === 'בדיקה אוטומטית', 'note saved with title and text');
+      const versions = await api.listVersions(S.current.id);
+      check(versions.length >= 1, 'a version was stored');
+      $('#search-input').value = 'אנרגיה';
+      runSearch();
+      check(S.search.results.notes.length === 1, 'search finds the note');
+      check(document.querySelectorAll('#results .result').length >= 1, 'search results are shown');
+      await openFromSearch(S.search.results.notes[0]);
+      check(!$('#note-view').hidden, 'note opened from search');
+      check(hebrewDate(new Date('2026-12-17T12:00:00')) === 'ז׳ בטבת תשפ״ז', 'hebrew date');
+    } catch (err) {
+      ok = false;
+      log.push(`ERROR ${err && err.stack ? err.stack : err}`);
+    }
+    return { ok, log };
+  }
+  window.runSelfTest = runSelfTest;
+
+  // ---------- הפעלה ----------
+  async function init() {
+    initEditor();
+    bindUi();
+    S.info = await api.appInfo();
+    $('#version').textContent = `גרסה ${S.info.version}`;
+    await reloadData();
+    try {
+      const saved = JSON.parse(localStorage.getItem('machberet.sel') || 'null');
+      if (saved && !S.info.smoke) S.sel = { ...S.sel, ...saved };
+    } catch {
+      /* לא חשוב */
+    }
+    validateSelection();
+    const noteToOpen = S.sel.note;
+    S.sel.note = null;
+    renderAll();
+    if (noteToOpen) await openNote(noteToOpen);
+    if (S.info.recoveredFrom) {
+      ui.alert({ title: 'הנתונים שוחזרו מגיבוי', message: 'קובץ הנתונים נמצא פגום, ולכן ההערות שוחזרו מהגיבוי היומי האחרון. הקובץ הפגום נשמר בתיקיית הנתונים.' });
+    }
+    if (!S.info.smoke) setTimeout(() => checkUpdates({ quiet: true }).catch(() => {}), 6000);
+  }
+
+  init().catch((err) => {
+    document.body.insertAdjacentHTML('afterbegin', `<div style="background:#b42318;color:#fff;padding:10px">שגיאה בהפעלה: ${esc(err && err.message ? err.message : err)}</div>`);
+    console.error(err);
+  });
+})();

@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'">
+  <title>מחברת ידע</title>
+  <link rel="stylesheet" href="vendor/quill.snow.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <img src="icon.png" alt="">
+        <div>
+          <div class="brand-name">מחברת ידע</div>
+          <div class="brand-sub">הערות על כל מה שלומדים</div>
+        </div>
+      </div>
+
+      <div class="col-head">
+        <span>נושאים ראשיים</span>
+        <button class="add-btn" data-add="category" title="הוספת נושא ראשי">+</button>
+      </div>
+      <ul class="list" id="list-category"></ul>
+
+      <div class="search">
+        <label for="search-input">חיפוש בכל מקום</label>
+        <div class="search-box">
+          <input id="search-input" type="search" placeholder="הקלד מילה לחיפוש…" autocomplete="off" spellcheck="false">
+          <button id="search-clear" title="ניקוי החיפוש" hidden>×</button>
+        </div>
+      </div>
+
+      <div class="sidebar-foot">
+        <button id="btn-update" class="foot-btn">חפש עדכונים</button>
+        <button id="btn-data" class="foot-btn" title="פתיחת התיקייה שבה נשמרות ההערות והגיבויים">תיקיית הנתונים</button>
+        <div class="version" id="version"></div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <section class="columns">
+        <div class="column" id="col-subcategory">
+          <div class="col-head">
+            <span>תתי נושאים</span>
+            <button class="add-btn" data-add="subcategory" title="הוספת תת נושא">+</button>
+          </div>
+          <div class="col-parent" id="parent-subcategory"></div>
+          <ul class="list" id="list-subcategory"></ul>
+          <div class="empty" id="empty-subcategory"></div>
+        </div>
+
+        <div class="column" id="col-topic">
+          <div class="col-head">
+            <span>נושאים</span>
+            <button class="add-btn" data-add="topic" title="הוספת נושא">+</button>
+          </div>
+          <div class="col-parent" id="parent-topic"></div>
+          <ul class="list" id="list-topic"></ul>
+          <div class="empty" id="empty-topic"></div>
+        </div>
+
+        <div class="column" id="col-notes">
+          <div class="col-head">
+            <span>הערות</span>
+            <button class="add-btn add-note" id="btn-new-note" title="הערה חדשה (Ctrl+N)">+ הערה חדשה</button>
+          </div>
+          <div class="col-parent" id="parent-notes"></div>
+          <ul class="list" id="list-notes"></ul>
+          <div class="empty" id="empty-notes"></div>
+        </div>
+      </section>
+
+      <section class="workspace" id="workspace">
+        <div class="back-bar" id="back-bar" hidden>
+          <span id="back-bar-text"></span>
+          <button class="link-btn" id="btn-back-results">→ חזרה לתוצאות החיפוש</button>
+        </div>
+
+        <div class="note-view" id="note-view" hidden>
+          <div class="breadcrumb" id="breadcrumb"></div>
+          <div class="note-grid">
+            <div class="editor-wrap">
+              <div id="editor"></div>
+            </div>
+            <div class="note-side">
+              <label class="field">
+                <span>נושא</span>
+                <input id="note-title" placeholder="כותרת קצרה להערה" maxlength="500">
+              </label>
+              <label class="field">
+                <span>מקור</span>
+                <textarea id="note-source" rows="3" placeholder="ספר, שיעור, מאמר, אדם…" maxlength="2000"></textarea>
+              </label>
+              <div class="save-status" id="save-status"></div>
+              <div class="meta" id="note-meta"></div>
+              <div class="side-spacer"></div>
+              <button id="btn-versions" class="side-btn">גרסאות קודמות</button>
+              <button id="btn-delete-note" class="side-btn danger">מחיקת ההערה</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="placeholder" id="placeholder"></div>
+        <div class="results" id="results" hidden></div>
+      </section>
+    </main>
+  </div>
+
+  <div id="menu" class="ctx-menu" hidden></div>
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="vendor/quill.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

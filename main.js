@@ -1,0 +1,212 @@
+'use strict';
+
+const { app, BrowserWindow, ipcMain, shell, Menu } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const os = require('os');
+
+// ---------- מצב בדיקה אוטומטית (משמש את תהליך הבנייה בגיטהאב) ----------
+const smokeArg = process.argv.find((a) => a.startsWith('--smoke-test='));
+const SMOKE_OUT = smokeArg ? smokeArg.slice('--smoke-test='.length) : null;
+
+// תיקיית הנתונים קבועה, כדי ששינוי שם התוכנה בעתיד לא יאבד הערות
+app.setPath(
+  'userData',
+  SMOKE_OUT
+    ? path.join(os.tmpdir(), `machberet-yeda-smoke-${Date.now()}`)
+    : path.join(app.getPath('appData'), 'MachberetYeda'),
+);
+
+const { Store } = require('./src/store');
+const updater = require('./src/updater');
+
+let win = null;
+let store = null;
+let allowClose = false;
+
+if (!SMOKE_OUT && !app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (win) {
+      if (win.isMinimized()) win.restore();
+      win.focus();
+    }
+  });
+  app.whenReady().then(start);
+  app.on('window-all-closed', () => app.quit());
+}
+
+function start() {
+  store = new Store(path.join(app.getPath('userData'), 'data'));
+  registerIpc();
+  Menu.setApplicationMenu(null);
+  createWindow();
+}
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1400,
+    height: 900,
+    minWidth: 1050,
+    minHeight: 680,
+    show: false,
+    title: 'מחברת ידע',
+    backgroundColor: '#f4f1ea',
+    icon: path.join(__dirname, 'build', 'icon.png'),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      spellcheck: true,
+    },
+  });
+
+  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+
+  win.once('ready-to-show', () => {
+    if (!SMOKE_OUT) win.maximize();
+    win.show();
+  });
+
+  // קישורים נפתחים בדפדפן ולא בתוך התוכנה
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  win.webContents.on('will-navigate', (e, url) => {
+    e.preventDefault();
+    if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+  });
+
+  // תפריט לחיצה ימנית בעברית בשדות טקסט, כולל הצעות איות
+  win.webContents.on('context-menu', (e, params) => {
+    if (!params.isEditable && !params.selectionText) return;
+    const items = [];
+    for (const s of params.dictionarySuggestions || []) {
+      items.push({ label: s, click: () => win.webContents.replaceMisspelling(s) });
+    }
+    if (params.misspelledWord) {
+      items.push({
+        label: 'הוסף למילון',
+        click: () => win.webContents.session.addWordToSpellCheckerDictionary(params.misspelledWord),
+      });
+      items.push({ type: 'separator' });
+    }
+    const f = params.editFlags;
+    if (params.isEditable) items.push({ label: 'גזור', role: 'cut', enabled: f.canCut });
+    items.push({ label: 'העתק', role: 'copy', enabled: f.canCopy });
+    if (params.isEditable) {
+      items.push({ label: 'הדבק', role: 'paste', enabled: f.canPaste });
+      items.push({ type: 'separator' });
+      items.push({ label: 'בחר הכל', role: 'selectAll' });
+    }
+    Menu.buildFromTemplate(items).popup({ window: win });
+  });
+
+  // לפני סגירה: מבקשים מהמסך לשמור את מה שעוד לא נשמר
+  win.on('close', (e) => {
+    if (allowClose) return;
+    e.preventDefault();
+    const finish = () => {
+      allowClose = true;
+      win.close();
+    };
+    const timer = setTimeout(finish, 4000);
+    ipcMain.once('app:flushed', () => {
+      clearTimeout(timer);
+      finish();
+    });
+    win.webContents.send('app:flush');
+  });
+
+  if (SMOKE_OUT) runSmokeTest();
+}
+
+function registerIpc() {
+  const h = (channel, fn) => ipcMain.handle(channel, (_e, ...args) => fn(...args));
+
+  h('db:getState', () => store.getState());
+  h('db:getNote', (id) => store.getNote(id));
+  h('db:addItem', (kind, parentId, name) => store.addItem(kind, parentId, name));
+  h('db:renameItem', (kind, id, name) => store.renameItem(kind, id, name));
+  h('db:moveItem', (kind, id, dir) => store.moveItem(kind, id, dir));
+  h('db:countDescendants', (kind, id) => store.countDescendants(kind, id));
+  h('db:deleteItem', (kind, id) => store.deleteItem(kind, id));
+  h('db:createNote', (topicId) => store.createNote(topicId));
+  h('db:saveNote', (patch) => store.saveNote(patch));
+  h('db:moveNote', (noteId, topicId) => store.moveNote(noteId, topicId));
+  h('db:deleteNote', (id) => store.deleteNote(id));
+  h('db:snapshot', (id) => store.snapshot(id));
+  h('db:listVersions', (id) => store.listVersions(id));
+
+  h('app:info', () => ({
+    version: app.getVersion(),
+    dataDir: store.dir,
+    recoveredFrom: store.recoveredFrom,
+    smoke: Boolean(SMOKE_OUT),
+  }));
+  h('app:openDataFolder', () => shell.openPath(store.dir));
+  h('app:openReleasesPage', () => shell.openExternal(updater.releasesPage()));
+
+  h('update:check', () => updater.check());
+  h('update:download', () =>
+    updater.download((p) => {
+      if (win && !win.isDestroyed()) win.webContents.send('update:progress', p);
+    }),
+  );
+  h('update:install', () => {
+    updater.install();
+    allowClose = true;
+    setTimeout(() => app.quit(), 400);
+    return true;
+  });
+}
+
+// ---------- בדיקה אוטומטית: פותחים, מריצים תרחיש שימוש, שומרים תוצאה ותמונת מסך ----------
+function runSmokeTest() {
+  const errors = [];
+  const result = { ok: false, version: app.getVersion(), platform: process.platform };
+  const write = (code) => {
+    result.errors = errors;
+    try {
+      fs.writeFileSync(SMOKE_OUT, JSON.stringify(result, null, 2), 'utf8');
+    } catch {
+      /* לא חשוב */
+    }
+    allowClose = true;
+    app.exit(code);
+  };
+  const timeout = setTimeout(() => {
+    result.reason = 'timeout';
+    write(2);
+  }, 60000);
+
+  win.webContents.on('console-message', (e, level, message) => {
+    const lvl = e && e.level !== undefined ? e.level : level;
+    const msg = e && e.message !== undefined ? e.message : message;
+    if (lvl === 'error' || lvl === 3) errors.push(String(msg));
+  });
+  win.webContents.on('render-process-gone', (_e, d) => {
+    errors.push(`renderer gone: ${d.reason}`);
+    clearTimeout(timeout);
+    write(3);
+  });
+  win.webContents.on('did-finish-load', async () => {
+    try {
+      await new Promise((r) => setTimeout(r, 1500));
+      result.selfTest = await win.webContents.executeJavaScript('window.runSelfTest()');
+      await new Promise((r) => setTimeout(r, 500));
+      const img = await win.webContents.capturePage();
+      fs.writeFileSync(SMOKE_OUT.replace(/\.json$/i, '') + '.png', img.toPNG());
+      result.ok = Boolean(result.selfTest && result.selfTest.ok) && errors.length === 0;
+      clearTimeout(timeout);
+      write(result.ok ? 0 : 1);
+    } catch (err) {
+      errors.push(String(err && err.stack ? err.stack : err));
+      clearTimeout(timeout);
+      write(1);
+    }
+  });
+}

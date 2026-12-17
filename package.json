@@ -1,0 +1,66 @@
+{
+  "name": "machberet-yeda",
+  "productName": "מחברת ידע",
+  "version": "1.0.0",
+  "description": "מחברת ידע – תוכנה לרישום הערות על כל מה שקוראים ושומעים, מסודרות לפי נושאים",
+  "main": "main.js",
+  "author": {
+    "name": "Machberet Yeda"
+  },
+  "license": "UNLICENSED",
+  "private": true,
+  "updateRepo": "96380086a-create/machberet-yeda",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/store.test.js",
+    "vendor:quill": "node -e \"for (const f of ['quill.js','quill.snow.css']) require('fs').copyFileSync('node_modules/quill/dist/'+f, 'renderer/vendor/'+f)\"",
+    "dist": "electron-builder --win nsis --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "^45.8.1",
+    "electron-builder": "^26.18.0",
+    "quill": "^2.0.3"
+  },
+  "build": {
+    "appId": "io.github.machberetyeda.app",
+    "productName": "מחברת ידע",
+    "executableName": "MachberetYeda",
+    "copyright": "מחברת ידע",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "package.json",
+      "src/**/*",
+      "renderer/**/*",
+      "certs/**/*",
+      "build/icon.png"
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "MachberetYeda-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "shortcutName": "מחברת ידע",
+      "uninstallDisplayName": "מחברת ידע",
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}

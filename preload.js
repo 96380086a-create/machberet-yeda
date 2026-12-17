@@ -1,0 +1,44 @@
+'use strict';
+
+const { contextBridge, ipcRenderer } = require('electron');
+
+const call = (channel) => (...args) => ipcRenderer.invoke(channel, ...args);
+
+contextBridge.exposeInMainWorld('api', {
+  getState: call('db:getState'),
+  getNote: call('db:getNote'),
+  addItem: call('db:addItem'),
+  renameItem: call('db:renameItem'),
+  moveItem: call('db:moveItem'),
+  countDescendants: call('db:countDescendants'),
+  deleteItem: call('db:deleteItem'),
+  createNote: call('db:createNote'),
+  saveNote: call('db:saveNote'),
+  moveNote: call('db:moveNote'),
+  deleteNote: call('db:deleteNote'),
+  snapshot: call('db:snapshot'),
+  listVersions: call('db:listVersions'),
+
+  appInfo: call('app:info'),
+  openDataFolder: call('app:openDataFolder'),
+  openReleasesPage: call('app:openReleasesPage'),
+
+  checkUpdate: call('update:check'),
+  downloadUpdate: call('update:download'),
+  installUpdate: call('update:install'),
+  onUpdateProgress: (cb) => {
+    const handler = (_e, p) => cb(p);
+    ipcRenderer.on('update:progress', handler);
+    return () => ipcRenderer.removeListener('update:progress', handler);
+  },
+
+  onFlushRequest: (cb) => {
+    ipcRenderer.on('app:flush', async () => {
+      try {
+        await cb();
+      } finally {
+        ipcRenderer.send('app:flushed');
+      }
+    });
+  },
+});

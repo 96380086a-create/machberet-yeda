@@ -1,0 +1,29 @@
+// מחליף את החיבור לתהליך הראשי של התוכנה בקריאות לשרת הבדיקה
+(() => {
+  const call = (m) => async (...args) => {
+    const r = await fetch(`/api/${m}`, { method: 'POST', body: JSON.stringify(args) });
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.error);
+    return j.value;
+  };
+  const progressCbs = new Set();
+  window.__updateMode = 'available';
+  window.api = {
+    getState: call('getState'), getNote: call('getNote'), addItem: call('addItem'), renameItem: call('renameItem'),
+    moveItem: call('moveItem'), countDescendants: call('countDescendants'), deleteItem: call('deleteItem'),
+    createNote: call('createNote'), saveNote: call('saveNote'), moveNote: call('moveNote'), deleteNote: call('deleteNote'),
+    snapshot: call('snapshot'), listVersions: call('listVersions'),
+    appInfo: async () => ({ version: '1.0.0', dataDir: '/tmp', recoveredFrom: null, smoke: true }),
+    openDataFolder: async () => true,
+    openReleasesPage: async () => { window.__openedReleases = true; },
+    checkUpdate: async () => {
+      if (window.__updateMode === 'available') return { status: 'available', current: '1.0.0', latest: '1.1.0', notes: '## מה חדש\n- **העברת הערה** לנושא אחר\n- תיקוני באגים', asset: { name: 'x.exe', size: 1000 } };
+      if (window.__updateMode === 'error') return { status: 'error', current: '1.0.0', message: 'net::ERR_CERT_AUTHORITY_INVALID' };
+      return { status: 'latest', current: '1.0.0' };
+    },
+    downloadUpdate: async () => { for (let i = 1; i <= 4; i++) { await new Promise((r) => setTimeout(r, 60)); progressCbs.forEach((cb) => cb({ got: i * 2.5e7, total: 1e8 })); } return { ok: true }; },
+    installUpdate: async () => { window.__installed = true; return true; },
+    onUpdateProgress: (cb) => { progressCbs.add(cb); return () => progressCbs.delete(cb); },
+    onFlushRequest: () => {},
+  };
+})();
