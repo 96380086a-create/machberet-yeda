@@ -60,7 +60,7 @@ jobs:
           $img.Save($jpg, $codec, $params)
           $img.Dispose()
           Write-Output 'SCREENSHOT-BEGIN'
-          [Convert]::ToBase64String([IO.File]::ReadAllBytes($jpg))
+          [Convert]::ToBase64String([IO.File]::ReadAllBytes($jpg), 'InsertLineBreaks')
           Write-Output 'SCREENSHOT-END'
 
       - name: שמירת תמונת מסך מהבדיקה
