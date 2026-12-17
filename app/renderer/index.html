@@ -8,6 +8,21 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <header class="titlebar" id="titlebar">
+    <div class="tb-title"><img src="icon.png" alt=""><span>מחברת ידע</span><span class="tb-note" id="tb-note"></span></div>
+    <div class="tb-buttons">
+      <button class="tb-btn" id="tb-min" title="מזעור" aria-label="מזעור">
+        <svg width="10" height="10" viewBox="0 0 10 10"><path d="M0 5.5h10" stroke="currentColor" stroke-width="1"/></svg>
+      </button>
+      <button class="tb-btn" id="tb-max" title="הגדלה" aria-label="הגדלה">
+        <svg class="ic-max" width="10" height="10" viewBox="0 0 10 10"><rect x="0.5" y="0.5" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1"/></svg>
+        <svg class="ic-restore" width="10" height="10" viewBox="0 0 10 10"><rect x="0.5" y="2.5" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1"/><path d="M2.5 2.5V0.5h7v7h-2" fill="none" stroke="currentColor" stroke-width="1"/></svg>
+      </button>
+      <button class="tb-btn tb-close" id="tb-close" title="סגירה" aria-label="סגירה">
+        <svg width="10" height="10" viewBox="0 0 10 10"><path d="M0.5 0.5l9 9M9.5 0.5l-9 9" stroke="currentColor" stroke-width="1.1"/></svg>
+      </button>
+    </div>
+  </header>
   <div class="app">
     <aside class="sidebar">
       <div class="brand">

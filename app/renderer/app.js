@@ -372,6 +372,7 @@
     for (const kind of KIND_ORDER) renderList(kind);
     renderNotesList();
     renderWorkspace();
+    renderTitle();
   }
 
   // ---------- בחירה וניווט ----------
@@ -510,7 +511,10 @@
       clearEditorHighlights();
       scheduleSave();
     });
-    $('#note-title').addEventListener('input', () => scheduleSave());
+    $('#note-title').addEventListener('input', () => {
+      scheduleSave();
+      renderTitle();
+    });
     $('#note-source').addEventListener('input', () => scheduleSave());
   }
 
@@ -1323,8 +1327,37 @@
     }
   }
 
+  // ---------- פס הכותרת וכפתורי החלון ----------
+  function bindTitleBar() {
+    const wc = api.windowControls;
+    if (!wc) return;
+    const setMax = (m) => {
+      document.body.classList.toggle('maximized', Boolean(m));
+      $('#tb-max').title = m ? 'שחזור גודל' : 'הגדלה';
+    };
+    $('#tb-min').addEventListener('click', () => wc.minimize());
+    $('#tb-max').addEventListener('click', async () => setMax(await wc.toggleMaximize()));
+    $('#tb-close').addEventListener('click', () => wc.close());
+    wc.onState((st) => setMax(st.maximized));
+    wc.isMaximized().then(setMax).catch(() => {});
+  }
+
+  function renderTitle() {
+    const el = $('#tb-note');
+    if (!el) return;
+    if (!S.current) {
+      el.textContent = '';
+      document.title = 'מחברת ידע';
+      return;
+    }
+    const t = ($('#note-title').value || '').trim() || 'ללא כותרת';
+    el.textContent = t;
+    document.title = `${t} – מחברת ידע`;
+  }
+
   // ---------- חיבור הכפתורים ----------
   function bindUi() {
+    bindTitleBar();
     document.querySelectorAll('[data-add]').forEach((b) => b.addEventListener('click', () => addItem(b.dataset.add)));
     $('#btn-new-note').addEventListener('click', () => newNote());
     $('#btn-delete-note').addEventListener('click', () => S.current && deleteNote(S.current.id));

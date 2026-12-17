@@ -54,6 +54,8 @@ function createWindow() {
     show: false,
     title: 'מחברת ידע',
     backgroundColor: '#f4f1ea',
+    // פס כותרת משלנו, עם כפתורי סגירה/הגדלה/מזעור בצד שמאל (כמו בתוכנות בעברית)
+    titleBarStyle: 'hidden',
     icon: path.join(__dirname, 'renderer', 'icon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -65,6 +67,12 @@ function createWindow() {
   });
 
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+
+  const sendState = () => {
+    if (!win.isDestroyed()) win.webContents.send('window:state', { maximized: win.isMaximized() });
+  };
+  win.on('maximize', sendState);
+  win.on('unmaximize', sendState);
 
   win.once('ready-to-show', () => {
     if (!SMOKE_OUT) win.maximize();
@@ -152,6 +160,14 @@ function registerIpc() {
   }));
   h('app:openDataFolder', () => shell.openPath(store.dir));
   h('app:confirmStartup', () => confirmStartup());
+  h('window:minimize', () => win.minimize());
+  h('window:toggleMaximize', () => {
+    if (win.isMaximized()) win.unmaximize();
+    else win.maximize();
+    return win.isMaximized();
+  });
+  h('window:close', () => win.close());
+  h('window:isMaximized', () => win.isMaximized());
   h('edit:command', (cmd) => {
     if (['cut', 'copy', 'paste', 'selectAll'].includes(cmd)) win.webContents[cmd]();
     return true;

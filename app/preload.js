@@ -34,6 +34,16 @@ contextBridge.exposeInMainWorld('api', {
     return () => ipcRenderer.removeListener('update:progress', handler);
   },
 
+  windowControls: {
+    minimize: call('window:minimize'),
+    toggleMaximize: call('window:toggleMaximize'),
+    close: call('window:close'),
+    isMaximized: call('window:isMaximized'),
+    onState: (cb) => {
+      ipcRenderer.on('window:state', (_e, st) => cb(st));
+    },
+  },
+
   onFlushRequest: (cb) => {
     ipcRenderer.on('app:flush', async () => {
       try {

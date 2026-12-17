@@ -33,10 +33,43 @@ html, body {
 button { font-family: inherit; font-size: inherit; cursor: pointer; }
 input, textarea { font-family: inherit; font-size: inherit; color: inherit; }
 
+:root { --titlebar-h: 34px; }
+
+.titlebar {
+  height: var(--titlebar-h);
+  background: #12342d;
+  color: var(--sidebar-ink);
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  -webkit-app-region: drag;
+  user-select: none;
+}
+.tb-title { display: flex; align-items: center; gap: 8px; padding: 0 14px; font-size: 13px; min-width: 0; }
+.tb-title img { width: 18px; height: 18px; border-radius: 4px; }
+.tb-note { color: var(--sidebar-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 50vw; }
+.tb-note:not(:empty)::before { content: '–'; margin-left: 8px; }
+.tb-buttons { display: flex; -webkit-app-region: no-drag; }
+.tb-btn {
+  width: 46px;
+  border: none;
+  background: transparent;
+  color: var(--sidebar-ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  -webkit-app-region: no-drag;
+}
+.tb-btn:hover { background: rgba(255, 255, 255, 0.12); }
+.tb-btn.tb-close:hover { background: #c42b1c; color: #fff; }
+.tb-btn .ic-restore { display: none; }
+body.maximized .tb-btn .ic-max { display: none; }
+body.maximized .tb-btn .ic-restore { display: block; }
+
 .app {
   display: grid;
   grid-template-columns: 272px 1fr;
-  height: 100vh;
+  height: calc(100vh - var(--titlebar-h));
 }
 
 /* ---------- סרגל ימני ---------- */
@@ -422,7 +455,7 @@ input, textarea { font-family: inherit; font-size: inherit; color: inherit; }
 .ql-snow .ql-picker-options { text-align: right; }
 .ql-snow .ql-color-picker .ql-picker-item { float: right; }
 
-.ql-snow .ql-picker.ql-header .ql-picker-label::before,
+.ql-snow .ql-picker.ql-header .ql-picker-label::before { content: 'גודל טקסט'; }
 .ql-snow .ql-picker.ql-header .ql-picker-item::before { content: 'טקסט רגיל'; }
 .ql-snow .ql-picker.ql-header .ql-picker-label[data-value="1"]::before,
 .ql-snow .ql-picker.ql-header .ql-picker-item[data-value="1"]::before { content: 'כותרת גדולה'; }

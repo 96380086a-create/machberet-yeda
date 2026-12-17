@@ -15,6 +15,9 @@ concurrency:
 jobs:
   windows:
     runs-on: windows-latest
+    outputs:
+      released: ${{ steps.publish.outcome == 'success' }}
+      version: ${{ steps.ver.outputs.version }}
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
@@ -107,6 +110,7 @@ jobs:
 
       # כל דחיפה לענף הראשי עם מספר גרסה חדש ב-package.json מפרסמת גרסה חדשה
       - name: פרסום גרסה
+        id: publish
         if: github.ref == 'refs/heads/main' && steps.ver.outputs.exists == 'false'
         uses: softprops/action-gh-release@v2
         with:
@@ -119,3 +123,19 @@ jobs:
             dist/MachberetYeda-code-*.asar
             dist/code-update.json
           make_latest: true
+
+  # אחרי פרסום: בדיקה אמיתית מול גיטהאב – הגרסה הקודמת מקבלת את העדכון הקטן החדש
+  verify-small-update:
+    needs: windows
+    if: needs.windows.outputs.released == 'true'
+    runs-on: windows-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: התקנת הגרסה הקודמת ועדכון קטן אמיתי לגרסה החדשה
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci-real-update.js ${{ needs.windows.outputs.version }}

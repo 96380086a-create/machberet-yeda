@@ -27,5 +27,13 @@
     installUpdate: async () => { window.__installed = true; return true; },
     onUpdateProgress: (cb) => { progressCbs.add(cb); return () => progressCbs.delete(cb); },
     onFlushRequest: () => {},
+    windowControls: {
+      _m: false, _cbs: [],
+      minimize: async () => { window.__minimized = true; },
+      toggleMaximize: async function () { window.api.windowControls._m = !window.api.windowControls._m; return window.api.windowControls._m; },
+      close: async () => { window.__closed = true; },
+      isMaximized: async () => window.api.windowControls._m,
+      onState: (cb) => {},
+    },
   };
 })();
