@@ -96,3 +96,46 @@ test('app.json version matches package.json (release consistency)', () => {
   assert.strictEqual(appJson.version, pkg.version);
   assert.ok(compareVersions(appJson.minShell, appJson.version) <= 0);
 });
+
+test('backup file: export, damage, restore with a safety copy', () => {
+  const s = new Store(tmp());
+  const topic = s.getState().topics[0];
+  const n = s.createNote(topic.id);
+  s.saveNote({ id: n.id, title: 'לגיבוי', source: 'מקור', delta: { ops: [{ insert: 'תוכן\n' }] }, text: 'תוכן\n' });
+  s.snapshot(n.id);
+  const before = Store.countsOf(s.db);
+  const buf = s.exportBackupBuffer();
+  assert.strictEqual(buf[0], 0x1f, 'compressed');
+
+  s.deleteNote(n.id);
+  s.deleteItem('category', s.getState().categories[0].id);
+  const parsed = Store.parseBackup(buf);
+  assert.strictEqual(parsed.kind, 'full');
+  assert.deepStrictEqual(Store.countsOf(parsed.db), before);
+
+  const res = s.importBackup(parsed);
+  assert.deepStrictEqual(res.counts, before);
+  assert.strictEqual(s.getNote(n.id).title, 'לגיבוי');
+  assert.strictEqual(s.listVersions(n.id).length, 1, 'previous versions restored');
+  const autos = s.listAutoBackups();
+  assert.ok(autos.some((a) => a.kind === 'safety' && a.file === res.safety));
+
+  // אפשר לחזור למצב שלפני הטעינה
+  const undo = Store.parseBackup(fs.readFileSync(s.autoBackupPath(res.safety)));
+  assert.strictEqual(undo.db.notes.length, 0);
+
+  // נתונים נשמרים גם אחרי פתיחה מחדש
+  const s2 = new Store(s.dir);
+  assert.strictEqual(s2.getNote(n.id).title, 'לגיבוי');
+});
+
+test('backup file: daily backups and bad files', () => {
+  const s = new Store(tmp());
+  const daily = Buffer.from(JSON.stringify(s.db));
+  assert.strictEqual(Store.parseBackup(daily).kind, 'daily');
+  assert.throws(() => Store.parseBackup(Buffer.from('not a backup')), /אינו קובץ גיבוי/);
+  assert.throws(() => Store.parseBackup(Buffer.from('{"categories":[{"id":1}],"notes":[]}')), /אינו קובץ גיבוי/);
+  assert.throws(() => Store.parseBackup(Buffer.from(JSON.stringify({ format: 'machberet-yeda-backup', formatVersion: 99, db: s.db }))), /גרסה חדשה/);
+  assert.throws(() => s.autoBackupPath('../db.json'));
+  assert.throws(() => s.autoBackupPath('db-2026-01-01.json/../../x'));
+});

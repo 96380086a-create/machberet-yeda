@@ -24,6 +24,8 @@
     feedbackStatus: async () => ({ configured: true }),
     sendFeedback: async (p) => { window.__feedback = p; await new Promise((r) => setTimeout(r, 300)); return { ok: true, number: 1 }; },
     captureWindow: async () => { const c = document.createElement('canvas'); c.width = 640; c.height = 400; const g = c.getContext('2d'); g.fillStyle = '#1f6f5c'; g.fillRect(0, 0, 640, 400); g.fillStyle = '#fff'; g.font = '40px sans-serif'; g.fillText('screenshot', 200, 210); return c.toDataURL(); },
+    exportBackup: call('__exportBackup'), showBackupFile: async () => true, listAutoBackups: call('listAutoBackups'),
+    pickBackupFile: call('__pickBackup'), inspectAutoBackup: call('__inspectAuto'), restoreBackup: call('__restore'),
     checkUpdate: async () => {
       if (window.__updateMode === 'available') return { status: 'available', kind: 'small', current: '1.0.2', latest: '1.0.3', notes: '## מה חדש\n- **העברת הערה** לנושא אחר\n- תיקוני באגים', asset: { name: 'x.asar', size: 412345 } };
       if (window.__updateMode === 'error') return { status: 'error', current: '1.0.0', message: 'net::ERR_CERT_AUTHORITY_INVALID' };

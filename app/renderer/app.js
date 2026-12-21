@@ -1550,6 +1550,180 @@
   }
   window.openFeedback = openFeedback;
 
+  // ---------- גיבוי ושחזור ----------
+  const COUNT_ROWS = [
+    ['categories', 'נושאים ראשיים'],
+    ['subcategories', 'ערכים'],
+    ['topics', 'ערכי משנה'],
+    ['notes', 'הערות'],
+  ];
+
+  function countText(counts) {
+    const one = { categories: 'נושא ראשי אחד', subcategories: 'ערך אחד', topics: 'ערך משנה אחד', notes: 'הערה אחת' };
+    const parts = COUNT_ROWS.map(([k, label]) => (counts[k] === 1 ? one[k] : `${counts[k]} ${label}`));
+    return `${parts.slice(0, -1).join(', ')} ו${/^\d/.test(parts[parts.length - 1]) ? '-' : ''}${parts[parts.length - 1]}`;
+  }
+
+  function backupWhen(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    return fullDate(iso);
+  }
+
+  async function openBackup() {
+    await flushNote();
+    const status = h('div', { class: 'fb-status' });
+    const setStatus = (text, kind, extra) => {
+      status.textContent = '';
+      status.className = `fb-status${kind ? ` ${kind}` : ''}`;
+      if (text) status.append(text);
+      if (extra) status.append(' ', extra);
+    };
+
+    const exportBtn = h('button', { class: 'primary-btn bk-btn', type: 'button', onclick: () => doExport() }, 'שמירת גיבוי לקובץ…');
+    const importBtn = h('button', { class: 'secondary-btn bk-btn', type: 'button', onclick: () => pickFile() }, 'טעינת גיבוי מקובץ…');
+    const autoList = h('ul', { class: 'bk-auto' });
+
+    const body = h(
+      'div',
+      { class: 'modal-body bk-body' },
+      h(
+        'div',
+        { class: 'bk-card' },
+        h('div', { class: 'bk-card-title' }, 'שמירת גיבוי'),
+        h('p', {}, 'כל הנושאים וההערות, כולל הגרסאות הקודמות, נשמרים בקובץ אחד. כדאי לשמור אותו בדיסק און קי, או לשלוח אותו לעצמך במייל.'),
+        exportBtn,
+      ),
+      h(
+        'div',
+        { class: 'bk-card' },
+        h('div', { class: 'bk-card-title' }, 'טעינת גיבוי'),
+        h('p', {}, 'ההערות שבתוכנה מוחלפות בהערות שבקובץ הגיבוי. לפני הטעינה התוכנה שומרת עותק של המצב הנוכחי, כך שאפשר לחזור אליו.'),
+        importBtn,
+      ),
+      h(
+        'div',
+        { class: 'bk-card' },
+        h('div', { class: 'bk-card-title' }, 'גיבויים אוטומטיים'),
+        h('p', {}, 'התוכנה שומרת עותק בעצמה פעם ביום, של 30 הימים האחרונים. אפשר לחזור לכל אחד מהם.'),
+        autoList,
+      ),
+      status,
+    );
+
+    async function fillAuto() {
+      autoList.textContent = '';
+      let items = [];
+      try { items = await api.listAutoBackups(); } catch { items = []; }
+      if (!items.length) {
+        autoList.append(h('li', { class: 'bk-empty' }, 'עדיין אין גיבויים אוטומטיים. הגיבוי הראשון ייווצר בפתיחה הבאה של התוכנה.'));
+        return;
+      }
+      for (const it of items) {
+        const label = it.kind === 'safety' ? 'מצב ההערות לפני טעינת גיבוי' : 'גיבוי יומי';
+        autoList.append(
+          h(
+            'li',
+            {},
+            h('div', { class: 'bk-auto-text' }, h('div', { class: 'bk-auto-date' }, backupWhen(it.date)), h('div', { class: 'bk-auto-sub' }, label)),
+            h('button', { class: 'secondary-btn bk-small', type: 'button', onclick: () => pickAuto(it.file) }, 'שחזור'),
+          ),
+        );
+      }
+    }
+
+    async function doExport() {
+      setStatus('שומר…');
+      try {
+        const res = await api.exportBackup();
+        if (res.canceled) return setStatus('');
+        const show = h('button', { class: 'bk-link', type: 'button', onclick: () => api.showBackupFile() }, 'הצג בתיקייה');
+        setStatus(h('span', {}, 'הגיבוי נשמר בקובץ "', h('bdi', {}, res.name), '".'), 'ok', show);
+      } catch (err) {
+        setStatus(`לא הצלחתי לשמור את הגיבוי: ${errText(err)}`, 'err');
+      }
+    }
+
+    async function pickFile() {
+      setStatus('');
+      try {
+        const info = await api.pickBackupFile();
+        if (info.canceled) return;
+        await confirmRestore(info);
+      } catch (err) {
+        setStatus(errText(err), 'err');
+      }
+    }
+
+    async function pickAuto(file) {
+      setStatus('');
+      try {
+        await confirmRestore(await api.inspectAutoBackup(file));
+      } catch (err) {
+        setStatus(errText(err), 'err');
+      }
+    }
+
+    async function confirmRestore(info) {
+      if (!info.ok) return setStatus(info.error, 'err');
+      const table = h(
+        'table',
+        { class: 'bk-compare' },
+        h('tr', {}, h('th', {}, ''), h('th', {}, 'בגיבוי'), h('th', {}, 'כרגע בתוכנה')),
+        ...COUNT_ROWS.map(([k, label]) => h('tr', {}, h('td', {}, label), h('td', {}, String(info.counts[k])), h('td', {}, String(info.current[k])))),
+      );
+      const when = backupWhen(info.created);
+      const cbody = h(
+        'div',
+        { class: 'modal-body' },
+        when ? h('p', {}, `הגיבוי מתאריך ${when}.`) : null,
+        table,
+        h('p', { class: 'bk-warn' }, 'כל ההערות שבתוכנה יוחלפו בהערות שבגיבוי. עותק של המצב הנוכחי יישמר קודם, ותוכל לחזור אליו מתוך "גיבויים אוטומטיים".'),
+      );
+      const yes = await new Promise((resolve) => {
+        const cm = ui.open({
+          title: 'לטעון את הגיבוי?',
+          body: cbody,
+          buttons: [
+            { text: 'טען את הגיבוי', cls: 'danger-btn', value: true },
+            { text: 'ביטול', value: false },
+          ],
+          onClose: (v) => resolve(Boolean(v)),
+        });
+        setTimeout(() => cm.buttons[1].focus(), 0);
+      });
+      if (!yes) return;
+      setStatus('טוען את הגיבוי…');
+      await flushNote();
+      clearTimeout(S.saveTimer);
+      const res = await api.restoreBackup(info.token);
+      try {
+        sessionStorage.setItem('machberet.restored', JSON.stringify(res.counts));
+      } catch { /* לא חשוב */ }
+      location.reload();
+    }
+
+    const m = ui.open({ title: 'גיבוי ושחזור', body, buttons: [{ text: 'סגירה', cls: 'secondary-btn' }] });
+    m.modal.classList.add('mid');
+    await fillAuto();
+    return m;
+  }
+  window.openBackup = openBackup;
+
+  function announceRestore() {
+    let counts = null;
+    try {
+      counts = JSON.parse(sessionStorage.getItem('machberet.restored') || 'null');
+      sessionStorage.removeItem('machberet.restored');
+    } catch { counts = null; }
+    if (!counts) return;
+    ui.alert({
+      title: 'הגיבוי נטען',
+      message: `בתוכנה עכשיו ${countText(counts)}.\n\nאם טעית, אפשר לחזור למצב הקודם: "גיבוי ושחזור" ← "גיבויים אוטומטיים" ← "מצב ההערות לפני טעינת גיבוי".`,
+    });
+  }
+
   // ---------- פס הכותרת וכפתורי החלון ----------
   function bindTitleBar() {
     const wc = api.windowControls;
@@ -1590,6 +1764,7 @@
     $('#btn-update').addEventListener('click', () => checkUpdates());
     $('#btn-data').addEventListener('click', () => api.openDataFolder());
     $('#btn-feedback').addEventListener('click', () => openFeedback());
+    $('#btn-backup').addEventListener('click', () => openBackup());
     $('#btn-back-results').addEventListener('click', async () => {
       await flushNote();
       S.view = 'results';
@@ -1712,6 +1887,9 @@
       await new Promise((r) => setTimeout(r, 1500));
       check(fbModal.querySelectorAll('.fb-shot img').length === 1, 'window screenshot attached');
       [...fbModal.querySelectorAll('.modal-buttons button')].find((b) => b.textContent === 'ביטול').click();
+      const bm = await openBackup();
+      check(bm.modal.querySelectorAll('.bk-card').length === 3 && bm.modal.querySelectorAll('.bk-auto li').length >= 1, 'backup dialog opens');
+      bm.close();
     } catch (err) {
       ok = false;
       log.push(`ERROR ${err && err.stack ? err.stack : err}`);
@@ -1741,6 +1919,7 @@
     if (S.info.recoveredFrom) {
       ui.alert({ title: 'הנתונים שוחזרו מגיבוי', message: 'קובץ הנתונים נמצא פגום, ולכן ההערות שוחזרו מהגיבוי היומי האחרון. הקובץ הפגום נשמר בתיקיית הנתונים.' });
     }
+    announceRestore();
     api.confirmStartup().catch(() => {});
     if (!S.info.smoke) setTimeout(() => checkUpdates({ quiet: true }).catch(() => {}), 6000);
   }

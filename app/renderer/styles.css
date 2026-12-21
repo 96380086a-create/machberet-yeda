@@ -216,8 +216,8 @@ body.maximized .tb-btn .ic-restore { display: block; }
 }
 
 .sidebar-foot {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 6px;
   padding: 12px 6px 0;
   margin-top: 8px;
@@ -614,3 +614,23 @@ body.maximized .tb-btn .ic-restore { display: block; }
 .fb-status.ok { color: #2f7d4f; font-weight: 600; }
 .fb-status.err { color: var(--danger); font-weight: 600; }
 .modal.mid { width: min(640px, 94vw); }
+
+/* גיבוי ושחזור */
+.bk-body { padding-bottom: 2px; }
+.bk-card { border: 1px solid var(--line); border-radius: 11px; padding: 10px 14px 12px; margin-bottom: 10px; background: #fcfbf8; }
+.bk-card-title { font-weight: 700; font-size: 15.5px; color: #24363c; }
+.bk-card p { margin: 3px 0 9px; font-size: 14px; }
+.bk-btn { padding: 8px 16px; }
+.bk-auto { list-style: none; margin: 0; padding: 0; max-height: 190px; overflow-y: auto; border: 1px solid var(--line); border-radius: 9px; background: #fff; }
+.bk-auto li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 12px; border-bottom: 1px solid #f0ece3; }
+.bk-auto li:last-child { border-bottom: none; }
+.bk-auto-date { font-weight: 600; font-size: 14px; }
+.bk-auto-sub { font-size: 12.5px; color: var(--muted); }
+.bk-small { padding: 4px 12px; font-size: 13px; }
+.bk-empty { color: var(--muted); font-size: 13.5px; justify-content: center !important; }
+.bk-compare { border-collapse: collapse; margin: 8px 0; font-size: 14.5px; }
+.bk-compare th, .bk-compare td { border: 1px solid var(--line); padding: 5px 14px; text-align: center; }
+.bk-compare th { background: #f4f1ea; font-weight: 700; }
+.bk-compare td:first-child { text-align: right; font-weight: 600; }
+.bk-warn { color: #8a4b00; background: #fff6e5; border-radius: 8px; padding: 8px 12px; font-size: 14px; }
+.bk-link { border: none; background: none; color: var(--accent); text-decoration: underline; padding: 0; font: inherit; cursor: pointer; }

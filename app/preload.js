@@ -31,6 +31,12 @@ contextBridge.exposeInMainWorld('api', {
   feedbackStatus: call('feedback:status'),
   sendFeedback: call('feedback:send'),
   captureWindow: call('feedback:capture'),
+  exportBackup: call('backup:export'),
+  showBackupFile: call('backup:showFile'),
+  listAutoBackups: call('backup:listAuto'),
+  pickBackupFile: call('backup:pickFile'),
+  inspectAutoBackup: call('backup:inspectAuto'),
+  restoreBackup: call('backup:restore'),
 
   checkUpdate: call('update:check'),
   downloadUpdate: call('update:download'),

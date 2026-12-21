@@ -5,6 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const zlib = require('zlib');
 
 const KINDS = {
   category: { list: 'categories', parentKey: null, childKind: 'subcategory' },
@@ -13,6 +14,10 @@ const KINDS = {
 };
 
 const MAX_VERSIONS_PER_NOTE = 300;
+const BACKUP_FORMAT = 'machberet-yeda-backup';
+const BACKUP_FORMAT_VERSION = 1;
+const KEEP_SAFETY_COPIES = 10;
+const UUID_RE = /^[0-9a-f-]{36}$/i;
 const KEEP_BACKUPS = 30;
 
 const EMPTY_DELTA = { ops: [{ insert: '\n' }] };
@@ -362,6 +367,136 @@ class Store {
     while (versions.length > MAX_VERSIONS_PER_NOTE) versions.shift();
     writeAtomic(this._versionsFile(noteId), JSON.stringify(versions));
     return { added: true, count: versions.length };
+  }
+
+  // ---------- גיבוי ושחזור ----------
+
+  // כל הנתונים, כולל הגרסאות הקודמות, באובייקט אחד
+  exportBackup() {
+    const versions = {};
+    for (const n of this.db.notes) {
+      const v = this.listVersions(n.id);
+      if (v.length) versions[n.id] = v;
+    }
+    return { format: BACKUP_FORMAT, formatVersion: BACKUP_FORMAT_VERSION, created: nowIso(), db: this.db, versions };
+  }
+
+  exportBackupBuffer() {
+    return zlib.gzipSync(Buffer.from(JSON.stringify(this.exportBackup()), 'utf8'));
+  }
+
+  static countsOf(db) {
+    return {
+      categories: db.categories.length,
+      subcategories: db.subcategories.length,
+      topics: db.topics.length,
+      notes: db.notes.length,
+    };
+  }
+
+  // קורא קובץ גיבוי: קובץ "‎.machberet" (גיבוי מלא) או גיבוי יומי אוטומטי (db-….json)
+  static parseBackup(buf) {
+    const bad = () => new Error('הקובץ שנבחר אינו קובץ גיבוי של מחברת ידע, או שהוא פגום.');
+    let text;
+    try {
+      const raw = Buffer.isBuffer(buf) ? buf : Buffer.from(buf);
+      text = (raw[0] === 0x1f && raw[1] === 0x8b ? zlib.gunzipSync(raw) : raw).toString('utf8');
+    } catch {
+      throw bad();
+    }
+    let obj;
+    try {
+      obj = JSON.parse(text.replace(/^\uFEFF/, ''));
+    } catch {
+      throw bad();
+    }
+    let kind;
+    let db;
+    let versions = null;
+    let created = null;
+    if (obj && obj.format === BACKUP_FORMAT) {
+      if (Number(obj.formatVersion) > BACKUP_FORMAT_VERSION) {
+        throw new Error('הגיבוי נוצר בגרסה חדשה יותר של התוכנה. עדכן את התוכנה ונסה שוב.');
+      }
+      kind = 'full';
+      db = obj.db;
+      versions = obj.versions && typeof obj.versions === 'object' ? obj.versions : {};
+      created = obj.created || null;
+    } else if (obj && Array.isArray(obj.categories) && Array.isArray(obj.notes)) {
+      kind = 'daily';
+      db = obj;
+    } else {
+      throw bad();
+    }
+    const str = (v) => typeof v === 'string';
+    const okList = (list, check) => Array.isArray(list) && list.every((x) => x && str(x.id) && check(x));
+    const valid = db
+      && okList(db.categories, (x) => str(x.name))
+      && okList(db.subcategories || [], (x) => str(x.name) && str(x.categoryId))
+      && okList(db.topics || [], (x) => str(x.name) && str(x.subcategoryId))
+      && okList(db.notes, (x) => str(x.topicId) && x.delta && Array.isArray(x.delta.ops));
+    if (!valid) throw bad();
+    const clean = {
+      schema: 1,
+      categories: db.categories,
+      subcategories: db.subcategories || [],
+      topics: db.topics || [],
+      notes: db.notes.map((n) => ({ ...n, title: str(n.title) ? n.title : '', source: str(n.source) ? n.source : '', text: str(n.text) ? n.text : '' })),
+    };
+    if (versions) {
+      for (const [id, arr] of Object.entries(versions)) {
+        if (!UUID_RE.test(id) || !Array.isArray(arr)) delete versions[id];
+      }
+    }
+    return { kind, db: clean, versions, created };
+  }
+
+  // הגיבויים שהתוכנה שומרת בעצמה: יומיים, ועותקים מלפני טעינת גיבוי
+  listAutoBackups() {
+    const out = [];
+    for (const f of fs.readdirSync(this.backupsDir)) {
+      let kind = null;
+      if (/^db-\d{4}-\d{2}-\d{2}\.json$/.test(f)) kind = 'daily';
+      else if (/^before-restore-.*\.machberet$/.test(f)) kind = 'safety';
+      if (!kind) continue;
+      try {
+        const st = fs.statSync(path.join(this.backupsDir, f));
+        out.push({ file: f, kind, date: st.mtime.toISOString(), size: st.size });
+      } catch { /* לא חשוב */ }
+    }
+    return out.sort((a, b) => (a.date < b.date ? 1 : -1));
+  }
+
+  autoBackupPath(file) {
+    if (!/^(db-\d{4}-\d{2}-\d{2}\.json|before-restore-[\w-]+\.machberet)$/.test(String(file))) {
+      throw new Error('גיבוי לא תקין');
+    }
+    return path.join(this.backupsDir, file);
+  }
+
+  // מחליף את כל הנתונים בגיבוי. קודם שומר עותק של המצב הנוכחי, כדי שאפשר יהיה לחזור.
+  importBackup(parsed) {
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    const safety = path.join(this.backupsDir, `before-restore-${stamp}.machberet`);
+    fs.writeFileSync(safety, this.exportBackupBuffer());
+    const safeties = fs.readdirSync(this.backupsDir).filter((f) => /^before-restore-.*\.machberet$/.test(f)).sort();
+    for (const f of safeties.slice(0, Math.max(0, safeties.length - KEEP_SAFETY_COPIES))) {
+      try { fs.unlinkSync(path.join(this.backupsDir, f)); } catch { /* לא חשוב */ }
+    }
+
+    this.db = this._normalize(parsed.db);
+    this._write();
+    if (parsed.versions) {
+      for (const f of fs.readdirSync(this.versionsDir)) {
+        if (/\.json$/.test(f)) {
+          try { fs.unlinkSync(path.join(this.versionsDir, f)); } catch { /* לא חשוב */ }
+        }
+      }
+      for (const [id, arr] of Object.entries(parsed.versions)) {
+        writeAtomic(this._versionsFile(id), JSON.stringify(arr));
+      }
+    }
+    return { ok: true, safety: path.basename(safety), counts: Store.countsOf(this.db) };
   }
 
   _removeVersions(noteId) {

@@ -29,6 +29,8 @@ let store = null;
 let allowClose = false;
 let lastExport = null;
 let lastPdfDir = null;
+let lastBackupFile = null;
+const pendingRestores = new Map();
 
 if (!SMOKE_OUT && !app.requestSingleInstanceLock()) {
   app.quit();
@@ -210,6 +212,34 @@ function registerIpc() {
     if (['cut', 'copy', 'paste', 'selectAll'].includes(cmd)) win.webContents[cmd]();
     return true;
   });
+  // ---------- גיבוי ושחזור ----------
+  h('backup:export', async () => {
+    const res = await dialog.showSaveDialog(win, {
+      title: 'שמירת גיבוי',
+      defaultPath: path.join(lastBackupFile ? path.dirname(lastBackupFile) : app.getPath('documents'), backupFileName()),
+      filters: [{ name: 'גיבוי מחברת ידע', extensions: ['machberet'] }],
+    });
+    if (res.canceled || !res.filePath) return { canceled: true };
+    return exportBackupTo(res.filePath);
+  });
+  h('backup:showFile', () => {
+    if (lastBackupFile) shell.showItemInFolder(lastBackupFile);
+    return true;
+  });
+  h('backup:listAuto', () => store.listAutoBackups());
+  h('backup:pickFile', async () => {
+    const res = await dialog.showOpenDialog(win, {
+      title: 'טעינת גיבוי',
+      defaultPath: lastBackupFile ? path.dirname(lastBackupFile) : app.getPath('documents'),
+      filters: [{ name: 'גיבוי מחברת ידע', extensions: ['machberet', 'json'] }],
+      properties: ['openFile'],
+    });
+    if (res.canceled || !res.filePaths.length) return { canceled: true };
+    return inspectBackup(res.filePaths[0]);
+  });
+  h('backup:inspectAuto', (file) => inspectBackup(store.autoBackupPath(file), true));
+  h('backup:restore', (token) => restoreBackup(token));
+
   h('app:openReleasesPage', () => shell.openExternal(updater.releasesPage()));
 
   h('update:check', () => updater.check());
@@ -224,6 +254,55 @@ function registerIpc() {
     setTimeout(() => app.quit(), 300);
     return true;
   });
+}
+
+// ---------- גיבוי ושחזור: פעולות ----------
+function backupFileName() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  return `גיבוי מחברת ידע ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.machberet`;
+}
+
+function exportBackupTo(file) {
+  const buf = store.exportBackupBuffer();
+  const tmp = `${file}.tmp`;
+  fs.writeFileSync(tmp, buf);
+  fs.renameSync(tmp, file);
+  lastBackupFile = file;
+  return { ok: true, name: path.basename(file), folder: path.dirname(file), bytes: buf.length, counts: Store.countsOf(store.db) };
+}
+
+function inspectBackup(file, auto = false) {
+  let parsed;
+  try {
+    parsed = Store.parseBackup(fs.readFileSync(file));
+  } catch (err) {
+    return { ok: false, error: String(err && err.message ? err.message : err) };
+  }
+  let created = parsed.created;
+  if (!created) {
+    try { created = fs.statSync(file).mtime.toISOString(); } catch { created = null; }
+  }
+  const token = require('crypto').randomUUID();
+  pendingRestores.clear();
+  pendingRestores.set(token, { parsed, file });
+  if (!auto) lastBackupFile = file;
+  return {
+    ok: true,
+    token,
+    name: path.basename(file),
+    kind: parsed.kind,
+    created,
+    counts: Store.countsOf(parsed.db),
+    current: Store.countsOf(store.db),
+  };
+}
+
+function restoreBackup(token) {
+  const p = pendingRestores.get(token);
+  if (!p) throw new Error('יש לבחור שוב את קובץ הגיבוי.');
+  pendingRestores.delete(token);
+  return store.importBackup(p.parsed);
 }
 
 // ---------- בדיקה אוטומטית: פותחים, מריצים תרחיש שימוש, שומרים תוצאה ותמונת מסך ----------
@@ -310,8 +389,25 @@ function runSmokeTest() {
       await new Promise((r) => setTimeout(r, 500));
       const img = await win.webContents.capturePage();
       fs.writeFileSync(SMOKE_OUT.replace(/\.json$/i, '') + '.png', img.toPNG());
+      // גיבוי ושחזור: שמירה לקובץ, בדיקת הקובץ וטעינה חזרה
+      try {
+        const bfile = SMOKE_OUT.replace(/\.json$/i, '') + '-backup.machberet';
+        const ex = exportBackupTo(bfile);
+        const insp = inspectBackup(bfile);
+        const rs = restoreBackup(insp.token);
+        const st = store.getState();
+        result.backup = {
+          bytes: ex.bytes,
+          counts: ex.counts,
+          restored: rs.counts,
+          safety: rs.safety,
+          ok: insp.ok && insp.kind === 'full' && JSON.stringify(ex.counts) === JSON.stringify(rs.counts) && st.notes.length === ex.counts.notes,
+        };
+      } catch (err) {
+        result.backup = { ok: false, error: String(err && err.message ? err.message : err) };
+      }
       const fbOk = !result.feedbackSend || result.feedbackSend.ok;
-      result.ok = Boolean(result.selfTest && result.selfTest.ok && result.pdf && result.pdf.ok && fbOk) && errors.length === 0;
+      result.ok = Boolean(result.selfTest && result.selfTest.ok && result.pdf && result.pdf.ok && result.backup && result.backup.ok && fbOk) && errors.length === 0;
       clearTimeout(timeout);
       write(result.ok ? 0 : 1);
     } catch (err) {
