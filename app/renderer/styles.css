@@ -182,6 +182,33 @@ body.maximized .tb-btn .ic-restore { display: block; }
 .sidebar .item .more { color: var(--sidebar-muted); }
 .sidebar .item.selected .more { color: var(--sidebar); }
 
+/* כפתורים בפס העליון, ליד החיפוש */
+.tb-actions { display: flex; align-items: center; gap: 6px; flex: none; margin-left: 10px; -webkit-app-region: no-drag; }
+.tb-act {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--sidebar-ink);
+  font-size: 12.5px;
+  white-space: nowrap;
+  -webkit-app-region: no-drag;
+}
+.tb-act svg { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.tb-act:hover { background: rgba(255, 255, 255, 0.12); }
+.tb-act:disabled { opacity: 0.7; }
+.tb-act.has-update { background: #f2c94c; color: #3a2e00; border-color: #f2c94c; font-weight: 700; }
+/* בחלון צר: רק סמלים, והשם מופיע כשמצביעים על הכפתור */
+@media (max-width: 1200px) {
+  .tb-act { padding: 0 7px; }
+  .tb-act .tb-act-label { display: none; }
+  .tb-act.has-update .tb-act-label { display: inline; }
+}
+
 /* חיפוש – בפס העליון, בצד שמאל */
 .tb-search { display: flex; align-items: center; flex: none; margin-left: 12px; -webkit-app-region: no-drag; }
 .search-box { position: relative; }
@@ -214,27 +241,6 @@ body.maximized .tb-btn .ic-restore { display: block; }
   line-height: 1;
   -webkit-app-region: no-drag;
 }
-
-.sidebar-foot {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  padding: 12px 6px 0;
-  margin-top: 8px;
-  border-top: 1px solid rgba(255, 255, 255, 0.12);
-  align-items: center;
-}
-.foot-btn {
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  background: transparent;
-  color: var(--sidebar-ink);
-  border-radius: 8px;
-  padding: 6px 10px;
-  font-size: 13px;
-  position: relative;
-}
-.foot-btn:hover { background: rgba(255, 255, 255, 0.1); }
-.foot-btn.has-update { background: #f2c94c; color: #3a2e00; border-color: #f2c94c; font-weight: 700; }
 
 /* ---------- אזור ראשי ---------- */
 .main {
@@ -598,7 +604,6 @@ body.maximized .tb-btn .ic-restore { display: block; }
 .update-kind { color: #2f6b5c; font-weight: 600; }
 
 /* פנייה למפתח */
-.foot-btn.foot-wide { width: 100%; }
 .fb-kinds { display: flex; gap: 8px; margin: 4px 0 12px; }
 .fb-kind { flex: 1; border: 1.5px solid #d5cfc1; background: #fff; border-radius: 9px; padding: 8px 6px; font-weight: 600; color: #34454b; }
 .fb-kind.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }

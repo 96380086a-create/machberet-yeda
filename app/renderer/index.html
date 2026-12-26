@@ -11,6 +11,12 @@
 <body>
   <header class="titlebar" id="titlebar">
     <div class="tb-title"><img src="icon.png" alt=""><span>מחברת ידע</span><span class="tb-note" id="tb-note"></span></div>
+    <div class="tb-actions">
+      <button id="btn-update" class="tb-act"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14"/></svg><span class="tb-act-label">חפש עדכונים</span></button>
+      <button id="btn-data" class="tb-act" title="פתיחת התיקייה שבה נשמרות ההערות והגיבויים"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.2h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg><span class="tb-act-label">תיקיית הנתונים</span></button>
+      <button id="btn-backup" class="tb-act" title="שמירת כל ההערות לקובץ, וטעינה שלהן מקובץ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h11.5l3 3V18a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 18V6A1.5 1.5 0 0 1 6 4.5z"/><path d="M8 4.5v4.5h7V4.5M8 19.5v-5.5h8v5.5"/></svg><span class="tb-act-label">גיבוי ושחזור</span></button>
+      <button id="btn-feedback" class="tb-act" title="שליחת בקשה, הערה או תקלה למפתח התוכנה"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="m4.5 7 7.5 6 7.5-6"/></svg><span class="tb-act-label">פנייה למפתח</span></button>
+    </div>
     <div class="tb-search">
       <div class="search-box">
         <input id="search-input" type="search" placeholder="חיפוש בכל ההערות…" autocomplete="off" spellcheck="false" title="חיפוש בכל מקום (Ctrl+F)">
@@ -45,13 +51,6 @@
         <button class="add-btn" data-add="category" title="הוספת נושא ראשי">+</button>
       </div>
       <ul class="list" id="list-category"></ul>
-
-      <div class="sidebar-foot">
-        <button id="btn-update" class="foot-btn">חפש עדכונים</button>
-        <button id="btn-data" class="foot-btn" title="פתיחת התיקייה שבה נשמרות ההערות והגיבויים">תיקיית הנתונים</button>
-        <button id="btn-backup" class="foot-btn" title="שמירת כל ההערות לקובץ, וטעינה שלהן מקובץ">גיבוי ושחזור</button>
-        <button id="btn-feedback" class="foot-btn" title="שליחת בקשה, הערה או תקלה למפתח התוכנה">✉ פנייה למפתח</button>
-      </div>
     </aside>
 
     <main class="main">

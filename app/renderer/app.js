@@ -1214,20 +1214,21 @@
 
   async function checkUpdates({ quiet = false } = {}) {
     const btn = $('#btn-update');
+    const label = btn.querySelector('.tb-act-label');
     if (!quiet) {
       btn.disabled = true;
-      btn.textContent = 'בודק…';
+      label.textContent = 'בודק…';
     }
     let info;
     try {
       info = await api.checkUpdate();
     } finally {
       btn.disabled = false;
-      btn.textContent = 'חפש עדכונים';
+      label.textContent = 'חפש עדכונים';
     }
     if (info.status === 'available') {
       btn.classList.add('has-update');
-      btn.textContent = 'יש עדכון חדש!';
+      label.textContent = 'יש עדכון חדש!';
     }
     if (quiet) return;
 
@@ -1903,7 +1904,7 @@
     initEditor();
     bindUi();
     S.info = await api.appInfo();
-    $('#btn-update').title = `הגרסה המותקנת: ${S.info.version}`;
+    $('#btn-update').title = `חיפוש עדכונים לתוכנה. הגרסה המותקנת: ${S.info.version}`;
     await reloadData();
     try {
       const saved = JSON.parse(localStorage.getItem('machberet.sel') || 'null');
